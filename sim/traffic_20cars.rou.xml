@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <vType id="ego_cav_type" vClass="passenger" accel="2.8" decel="4.8" sigma="0.2" length="4.5" minGap="2.5" maxSpeed="14.0" color="0,240,255"/>
+    <vType id="npc_passenger" vClass="passenger" accel="2.5" decel="4.5" sigma="0.5" length="4.4" minGap="2.5" maxSpeed="13.5" color="245,158,11"/>
+    <vType id="npc_sedan" vClass="passenger" accel="2.6" decel="4.5" sigma="0.4" length="4.6" minGap="2.5" maxSpeed="14.0" color="59,130,246"/>
+    <vType id="npc_suv" vClass="passenger" accel="2.2" decel="4.2" sigma="0.5" length="4.8" minGap="3.0" maxSpeed="13.0" color="16,185,129"/>
+    <vType id="ped_vtype" vClass="pedestrian" maxSpeed="1.4"/>
+
+    <!-- Continuous 4-RSU Mesh Perimeter & Cross Loops -->
+    <!-- Loop A: Clockwise Perimeter Circuit (South -> North -> East -> South -> North) -->
+    <route id="r_loop_cw" edges="1063350860#1 1063350860#2 571994387#5 571994173#15 -1063350860#1 1063350860#1 1063350860#2 571994387#5 571994173#15 -1063350860#1 1063350860#1"/>
+    
+    <!-- Loop B: Starting from East Corridor -->
+    <route id="r_loop_east" edges="571994173#15 -1063350860#1 1063350860#1 1063350860#2 571994387#5 571994173#15 -1063350860#1 1063350860#1 1063350860#2 571994387#5 571994173#15"/>
+    
+    <!-- Loop C: Starting from North Corridor -->
+    <route id="r_loop_north" edges="571994387#5 571994173#15 -1063350860#1 1063350860#1 1063350860#2 571994387#5 571994173#15 -1063350860#1 1063350860#1"/>
+
+    <!-- Corridor Straight & Cross-Turn Loops -->
+    <route id="r_oncoming_corridor" edges="-1063350860#2 -1063350860#1 1063350860#1 1063350860#2 -1063350860#2 -1063350860#1 1063350860#1"/>
+
+    <!-- 1 Ego CAV + 19 NPC Traffic circulating the 4-RSU Mesh Grid -->
+    <vehicle id="ego_cav" type="ego_cav_type" route="r_loop_cw" depart="0.00" departPos="0.0" departSpeed="8.0"/>
+    <vehicle id="npc_lead_01" type="npc_passenger" route="r_loop_cw" depart="0.00" departPos="40.0" departSpeed="9.0"/>
+    <vehicle id="npc_oncoming_01" type="npc_sedan" route="r_oncoming_corridor" depart="0.00" departPos="10.0" departSpeed="8.5"/>
+    <vehicle id="npc_cross_01" type="npc_passenger" route="r_loop_east" depart="0.00" departPos="5.0" departSpeed="6.0"/>
+    <person id="ped_corridor_01" type="ped_vtype" depart="0.00"><walk edges="1063350860#1 571994173#16"/></person>
+    <vehicle id="npc_lead_02" type="npc_sedan" route="r_loop_cw" depart="0.50" departPos="75.0" departSpeed="8.5"/>
+    <person id="ped_crosswalk_01" type="ped_vtype" depart="0.80"><walk edges="1063350860#1 -1063350860#2"/></person>
+    <vehicle id="npc_oncoming_02" type="npc_passenger" route="r_oncoming_corridor" depart="1.00" departPos="25.0" departSpeed="8.0"/>
+    <person id="ped_student_02" type="ped_vtype" depart="1.50"><walk edges="571994173#16 571994173#17"/></person>
+    <vehicle id="npc_follow_01" type="npc_suv" route="r_loop_cw" depart="2.00" departPos="0.0" departSpeed="7.0"/>
+    <vehicle id="npc_cross_02" type="npc_suv" route="r_loop_east" depart="2.00" departPos="0.0" departSpeed="6.5"/>
+    <person id="ped_faculty_03" type="ped_vtype" depart="2.50"><walk edges="571994173#15 1063350860#2"/></person>
+    <vehicle id="npc_oncoming_03" type="npc_suv" route="r_oncoming_corridor" depart="3.00" departPos="5.0" departSpeed="7.5"/>
+    <person id="ped_visitor_04" type="ped_vtype" depart="3.50"><walk edges="1063350860#1 1063350860#2"/></person>
+    <vehicle id="npc_cross_03" type="npc_sedan" route="r_loop_north" depart="4.00" departPos="0.0" departSpeed="7.0"/>
+    <vehicle id="npc_follow_02" type="npc_passenger" route="r_loop_cw" depart="4.50" departPos="0.0" departSpeed="8.0"/>
+    <vehicle id="npc_oncoming_04" type="npc_sedan" route="r_oncoming_corridor" depart="5.00" departPos="0.0" departSpeed="8.0"/>
+    <vehicle id="npc_cross_04" type="npc_passenger" route="r_loop_east" depart="6.00" departPos="0.0" departSpeed="6.0"/>
+    <vehicle id="npc_fleet_01" type="npc_sedan" route="r_loop_cw" depart="7.00" departPos="0.0" departSpeed="7.5"/>
+    <vehicle id="npc_oncoming_05" type="npc_passenger" route="r_oncoming_corridor" depart="7.50" departPos="0.0" departSpeed="7.0"/>
+    <vehicle id="npc_cross_05" type="npc_suv" route="r_loop_north" depart="8.00" departPos="0.0" departSpeed="6.5"/>
+    <vehicle id="npc_fleet_02" type="npc_passenger" route="r_loop_cw" depart="8.50" departPos="0.0" departSpeed="8.0"/>
+    <vehicle id="npc_fleet_03" type="npc_suv" route="r_oncoming_corridor" depart="9.00" departPos="0.0" departSpeed="7.5"/>
+    <vehicle id="npc_fleet_04" type="npc_sedan" route="r_loop_east" depart="9.50" departPos="0.0" departSpeed="6.5"/>
+    <vehicle id="npc_fleet_05" type="npc_passenger" route="r_loop_cw" depart="10.00" departPos="0.0" departSpeed="8.0"/>
+</routes>

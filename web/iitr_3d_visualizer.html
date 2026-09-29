@@ -1,0 +1,3068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IIT Roorkee Digital Twin — 3D V2X Campus Visualizer</title>
+  <script src="three.min.js"></script>
+  <script src="OrbitControls.js"></script>
+  <script src="campus_assets.js"></script>
+  <script src="telemetry_data.js"></script>
+  <style>
+    :root {
+      --bg-dark: #0a1120;
+      --panel-bg: rgba(13, 21, 38, 0.88);
+      --panel-border: rgba(0, 240, 255, 0.35);
+      --accent-cyan: #00f0ff;
+      --accent-green: #00ff88;
+      --accent-yellow: #ffb703;
+      --accent-red: #ff0055;
+      --text-main: #f0f6fc;
+      --text-dim: #94a3b8;
+      --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+    }
+
+    #webgl-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .header {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .header-left {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 10px 18px;
+      backdrop-filter: blur(14px);
+      pointer-events: auto;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+
+    .header-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-cyan);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-subtitle {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .view-controls {
+      display: flex;
+      gap: 8px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 6px;
+      backdrop-filter: blur(14px);
+      pointer-events: auto;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+
+    .btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text-main);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: rgba(0, 240, 255, 0.15);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .btn.active {
+      background: rgba(0, 240, 255, 0.25);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+    }
+
+    .hud-left {
+      position: absolute;
+      top: 90px;
+      left: 20px;
+      width: 290px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .hud-right {
+      position: absolute;
+      top: 90px;
+      right: 20px;
+      width: 310px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      backdrop-filter: blur(14px);
+      pointer-events: auto;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+
+    .card-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    .stat-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .playback-bar {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      right: 20px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 10;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.7);
+    }
+
+    .playback-row-top {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+    }
+
+    .playback-row-bottom {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 8px;
+    }
+
+    .scenario-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .scen-btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: var(--text-main);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .scen-btn:hover {
+      background: rgba(0, 240, 255, 0.15);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+    .scen-btn.active {
+      background: rgba(0, 240, 255, 0.25);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+    }
+    .scen-btn.scen-alert.active {
+      background: rgba(255, 183, 3, 0.25);
+      border-color: var(--accent-yellow);
+      color: var(--accent-yellow);
+      box-shadow: 0 0 12px rgba(255, 183, 3, 0.4);
+    }
+    .scen-btn.scen-danger.active {
+      background: rgba(255, 0, 85, 0.25);
+      border-color: var(--accent-red);
+      color: #ff88a3;
+      box-shadow: 0 0 12px rgba(255, 0, 85, 0.4);
+    }
+
+    .scrubber {
+      flex: 1;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    #fps-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent-green);
+    }
+  
+    /* Speed Control Buttons */
+    .speed-btn-group {
+      display: flex;
+      gap: 4px;
+      margin-left: 8px;
+    }
+    .speed-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: var(--text-dim);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-weight: bold;
+    }
+    .speed-btn.active {
+      background: var(--accent-cyan);
+      color: #060911;
+      border-color: var(--accent-cyan);
+    }
+
+    /* Live V2X Log Container */
+    .log-container {
+      max-height: 180px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--accent-cyan) rgba(0,0,0,0.3);
+    }
+    .log-card {
+      background: rgba(15, 23, 42, 0.7);
+      border-left: 3px solid var(--accent-cyan);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 11px;
+      animation: fadeIn 0.25s ease-out;
+    }
+    .log-card.allow { border-left-color: var(--accent-green); }
+    .log-card.revoke { border-left-color: var(--accent-red); background: rgba(255, 0, 85, 0.12); }
+    .log-card.flag { border-left-color: var(--accent-yellow); }
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .log-body {
+      color: var(--text-dim);
+      font-size: 10px;
+      font-family: var(--font-mono);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* --- VISUAL DATA FLOW PIPELINE BANNER --- */
+    .data-flow-banner {
+      position: absolute;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 18, 34, 0.94);
+      border: 1px solid rgba(0, 240, 255, 0.4);
+      border-radius: 12px;
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 25;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.7), 0 0 20px rgba(0, 240, 255, 0.15);
+      pointer-events: none;
+    }
+    .df-header-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      justify-content: space-between;
+    }
+    .df-badge {
+      background: rgba(0, 240, 255, 0.15);
+      border: 1px solid var(--accent-cyan);
+      color: var(--accent-cyan);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+    }
+    .df-phase-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 6px;
+      transition: all 0.3s ease;
+    }
+    .df-phase-pill.green {
+      background: rgba(0, 255, 136, 0.2);
+      border: 1px solid #00ff88;
+      color: #00ff88;
+    }
+    .df-phase-pill.red {
+      background: rgba(255, 0, 85, 0.2);
+      border: 1px solid #ff0055;
+      color: #ff0055;
+    }
+    .df-phase-pill.amber {
+      background: rgba(255, 183, 3, 0.2);
+      border: 1px solid #ffb703;
+      color: #ffb703;
+    }
+    .df-pipeline-steps {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .df-node {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 4px 10px;
+    }
+    .df-node-icon { font-size: 15px; }
+    .df-node-text { display: flex; flex-direction: column; }
+    .df-node-title { font-size: 10px; font-weight: 700; color: #f0f6fc; text-transform: uppercase; }
+    .df-node-sub { font-size: 9px; font-family: var(--font-mono); color: var(--accent-cyan); }
+    .df-connector {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .df-connector-lbl {
+      font-size: 8px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .df-track {
+      width: 60px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      position: relative;
+      overflow: hidden;
+    }
+    .df-pulse {
+      width: 14px;
+      height: 4px;
+      border-radius: 2px;
+      position: absolute;
+      top: 0;
+      animation: dfSlide 1.2s infinite linear;
+    }
+    .df-pulse.wire {
+      background: #ffb703;
+      box-shadow: 0 0 8px #ffb703;
+    }
+    .df-pulse.v2i {
+      background: #00f0ff;
+      box-shadow: 0 0 8px #00f0ff;
+      animation-delay: 0.4s;
+    }
+    @keyframes dfSlide {
+      0% { left: -14px; }
+      100% { left: 60px; }
+    }
+
+  
+    /* ── DUAL TAB NAVIGATION & LIVE LOG DASHBOARD ── */
+    .tab-switcher {
+      display: flex;
+      gap: 4px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 4px 6px;
+      backdrop-filter: blur(14px);
+      pointer-events: auto;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-dim);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+      letter-spacing: 0.3px;
+    }
+    .tab-btn:hover {
+      color: var(--text-main);
+      background: rgba(255,255,255,0.06);
+    }
+    .tab-btn.active {
+      background: rgba(0, 240, 255, 0.18);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.3);
+    }
+    .tab-badge {
+      background: rgba(0, 255, 136, 0.2);
+      color: var(--accent-green);
+      border: 1px solid var(--accent-green);
+      font-size: 10px;
+      padding: 1px 7px;
+      border-radius: 10px;
+      font-family: var(--font-mono);
+    }
+
+    /* Tab 2: Logs & Telemetry Dashboard Container */
+    #logs-tab-view {
+      position: absolute;
+      top: 76px;
+      left: 20px;
+      right: 20px;
+      bottom: 124px;
+      z-index: 20;
+      display: none;
+      grid-template-columns: 420px 1fr;
+      gap: 16px;
+      pointer-events: auto;
+    }
+    #logs-tab-view.active {
+      display: grid;
+    }
+
+    .dash-left-col, .dash-right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .dash-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+      display: flex;
+      flex-direction: column;
+    }
+    .dash-card.full-height {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .dash-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .dash-card-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      letter-spacing: 0.8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dash-pill {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+    }
+    .dash-pill.green { background: rgba(0,255,136,0.18); color: var(--accent-green); border: 1px solid var(--accent-green); }
+    .dash-pill.red { background: rgba(255,0,85,0.18); color: var(--accent-red); border: 1px solid var(--accent-red); }
+    .dash-pill.yellow { background: rgba(255,183,3,0.18); color: var(--accent-yellow); border: 1px solid var(--accent-yellow); }
+    .dash-pill.cyan { background: rgba(0,240,255,0.18); color: var(--accent-cyan); border: 1px solid var(--accent-cyan); }
+
+    /* Metric Grid */
+    .dash-metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .dash-metric-box {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+    .dash-metric-lbl {
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--text-dim);
+      letter-spacing: 0.5px;
+    }
+    .dash-metric-val {
+      font-size: 18px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--text-main);
+      margin: 3px 0;
+    }
+    .dash-metric-val.cyan { color: var(--accent-cyan); }
+    .dash-metric-val.green { color: var(--accent-green); }
+    .dash-metric-val.yellow { color: var(--accent-yellow); }
+    .dash-metric-val.red { color: var(--accent-red); }
+    .dash-metric-val .unit { font-size: 11px; font-weight: normal; color: var(--text-dim); }
+    .dash-metric-sub {
+      font-size: 10px;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    /* Speed Bar */
+    .dash-bar-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+    .dash-progress-track {
+      height: 6px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .dash-progress-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.15s ease;
+    }
+    .dash-progress-fill.cyan { background: var(--accent-cyan); box-shadow: 0 0 8px var(--accent-cyan); }
+
+    /* Actuator Explainer Box */
+    .actuator-explainer-box {
+      background: rgba(0, 240, 255, 0.05);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .explainer-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      margin-bottom: 4px;
+    }
+    .explainer-text {
+      font-size: 11px;
+      line-height: 1.45;
+      color: #e2e8f0;
+    }
+
+    /* Trust Table */
+    .trust-table-wrapper {
+      overflow-y: auto;
+      max-height: 160px;
+    }
+    .trust-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .trust-table th {
+      text-align: left;
+      font-size: 9px;
+      color: var(--text-dim);
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      letter-spacing: 0.5px;
+    }
+    .trust-table td {
+      padding: 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .trust-score-cell {
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    /* Terminal Stream in Right Column */
+    .dash-terminal-container {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+      font-family: var(--font-mono);
+    }
+    .term-log-entry {
+      background: rgba(10, 16, 28, 0.7);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-left: 4px solid var(--accent-cyan);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 11px;
+      animation: fadeInLog 0.2s ease-out;
+    }
+    @keyframes fadeInLog {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .term-log-entry.allow { border-left-color: var(--accent-green); }
+    .term-log-entry.flag { border-left-color: var(--accent-yellow); background: rgba(255, 183, 3, 0.06); }
+    .term-log-entry.revoke { border-left-color: var(--accent-red); background: rgba(255, 0, 85, 0.1); }
+
+    .term-log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .term-meta {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .term-time { color: var(--text-dim); }
+    .term-tag {
+      background: rgba(0, 240, 255, 0.12);
+      color: var(--accent-cyan);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .term-source { color: var(--text-main); font-weight: 600; }
+    .term-verdict-badge {
+      font-weight: 800;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+    .term-verdict-badge.allow { background: rgba(0,255,136,0.2); color: var(--accent-green); }
+    .term-verdict-badge.flag { background: rgba(255,183,3,0.2); color: var(--accent-yellow); }
+    .term-verdict-badge.revoke { background: rgba(255,0,85,0.2); color: var(--accent-red); }
+
+    .term-log-body {
+      color: #cbd5e1;
+      font-size: 11px;
+      line-height: 1.4;
+      margin-bottom: 4px;
+    }
+    .term-checks-row {
+      display: flex;
+      gap: 12px;
+      font-size: 10px;
+      color: var(--text-dim);
+      border-top: 1px dashed rgba(255,255,255,0.08);
+      padding-top: 4px;
+    }
+    .check-item { display: flex; align-items: center; gap: 4px; }
+    .check-item.ok { color: var(--accent-green); }
+    .check-item.bad { color: var(--accent-red); }
+
+    /* Filter Buttons */
+    .log-filter-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .filter-btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text-dim);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-btn:hover { color: var(--text-main); background: rgba(255,255,255,0.1); }
+    .filter-btn.active {
+      background: rgba(0, 240, 255, 0.2);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+    .filter-btn.allow.active { background: rgba(0,255,136,0.2); border-color: var(--accent-green); color: var(--accent-green); }
+    .filter-btn.flag.active { background: rgba(255,183,3,0.2); border-color: var(--accent-yellow); color: var(--accent-yellow); }
+    .filter-btn.revoke.active { background: rgba(255,0,85,0.2); border-color: var(--accent-red); color: var(--accent-red); }
+    .filter-btn.clear { background: rgba(255,255,255,0.04); }
+
+    .live-dot-pulse {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--accent-green);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      letter-spacing: 0.5px;
+      animation: pulseGreen 1.8s infinite;
+    }
+    .live-dot-pulse.paused-pulse {
+      color: var(--accent-yellow) !important;
+      animation: none !important;
+      opacity: 1 !important;
+    }
+    @keyframes pulseGreen {
+      0% { opacity: 0.6; }
+      50% { opacity: 1; }
+      100% { opacity: 0.6; }
+    }
+
+    /* Split Mode styling */
+    body.split-mode #webgl-canvas {
+      width: 50% !important;
+    }
+    body.split-mode .hud-left,
+    body.split-mode .hud-right,
+    body.split-mode #data-flow-banner {
+      display: none !important;
+    }
+    body.split-mode #logs-tab-view {
+      display: grid !important;
+      left: 50% !important;
+      right: 16px !important;
+      grid-template-columns: 1fr !important;
+      overflow: hidden !important;
+    }
+    body.split-mode .dash-left-col {
+      display: none !important;
+    }
+
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="header-left">
+      <div class="header-title">🏛️ IIT ROORKEE CAMPUS DIGITAL TWIN</div>
+      <div class="header-subtitle">3D Car Silhouettes • Real Asphalt Corridors • V2X Security</div>
+    </div>
+
+    <!-- MAIN TAB SWITCHER -->
+    <div class="tab-switcher">
+      <button class="tab-btn active" id="tab-btn-split" onclick="switchMainTab('split')">
+        <span>🔀</span> Unified Split View
+      </button>
+      <button class="tab-btn" id="tab-btn-sim" onclick="switchMainTab('sim')">
+        <span>🎮</span> 3D Fullscreen
+      </button>
+      <button class="tab-btn" id="tab-btn-logs" onclick="switchMainTab('logs')">
+        <span>📊</span> Logs Fullscreen
+        <span class="tab-badge" id="tab-log-badge">0</span>
+      </button>
+    </div>
+
+    <div class="view-controls">
+      <button class="btn active" id="btn-cam-chase" onclick="setCamMode('chase')">🏎️ Chase Cam</button>
+      <button class="btn" id="btn-cam-orbit" onclick="setCamMode('orbit')">🛸 360° Orbit</button>
+      <button class="btn" id="btn-cam-cockpit" onclick="setCamMode('cockpit')">🎯 Cockpit POV</button>
+      <button class="btn" id="btn-cam-top" onclick="setCamMode('top')">🗺️ Tactical Top-Down</button>
+      <button class="btn" id="btn-frustum" onclick="toggleFrustum()">📡 Sensor Cone: OFF</button>
+    </div>
+  </div>
+
+  <!-- VISUAL DUAL-CHANNEL DATA FLOW BANNER -->
+  <div class="data-flow-banner" id="data-flow-banner">
+    <div class="df-header-row">
+      <span class="df-badge">📡 LIVE DATA FLOW PIPELINE</span>
+      <span class="df-phase-pill green" id="df-phase-badge">TLC: GREEN ➔ RSU-04 VERIFIED ✓ ➔ CAV OBU</span>
+    </div>
+    <div class="df-pipeline-steps">
+      <!-- Step 1: Traffic Light Controller -->
+      <div class="df-node" id="step-tlc">
+        <span class="df-node-icon">🚦</span>
+        <div class="df-node-text">
+          <span class="df-node-title">Traffic Light</span>
+          <span class="df-node-sub" id="df-tlc-text">Phase: GREEN</span>
+        </div>
+      </div>
+
+      <!-- Arrow 1: Physical Wire -->
+      <div class="df-connector">
+        <span class="df-connector-lbl">1. Physical Wire</span>
+        <div class="df-track">
+          <div class="df-pulse wire"></div>
+        </div>
+      </div>
+
+      <!-- Step 2: RSU-04 Gatekeeper -->
+      <div class="df-node" id="step-rsu">
+        <span class="df-node-icon">📡</span>
+        <div class="df-node-text">
+          <span class="df-node-title">RSU-04 (Gatekeeper)</span>
+          <span class="df-node-sub" id="df-rsu-text">Verified ✓</span>
+        </div>
+      </div>
+
+      <!-- Arrow 2: V2I DSRC -->
+      <div class="df-connector">
+        <span class="df-connector-lbl">2. 5.9 GHz V2I</span>
+        <div class="df-track">
+          <div class="df-pulse v2i"></div>
+        </div>
+      </div>
+
+      <!-- Step 3: Ego CAV OBU -->
+      <div class="df-node" id="step-ego">
+        <span class="df-node-icon">🏎️</span>
+        <div class="df-node-text">
+          <span class="df-node-title">Ego CAV (OBU)</span>
+          <span class="df-node-sub" id="df-ego-text">Trust: 1.00</span>
+        </div>
+      </div>
+
+      <!-- Connector 3: Optical Camera -->
+      <div class="df-connector">
+        <span class="df-connector-lbl" style="color: #00ff88;">3. Optical LOS</span>
+        <div class="df-track" style="background: rgba(0,255,136,0.15);">
+          <div class="df-pulse" style="background: #00ff88; box-shadow: 0 0 8px #00ff88; animation-delay: 0.8s;"></div>
+        </div>
+      </div>
+
+      <!-- Step 4: Camera Sensor -->
+      <div class="df-node" id="step-cam">
+        <span class="df-node-icon">📷</span>
+        <div class="df-node-text">
+          <span class="df-node-title">Front Cam</span>
+          <span class="df-node-sub" id="df-cam-text" style="color: #00ff88;">GREEN_PROCEED</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-left">
+    <div class="card">
+      <div class="card-title">
+        <span>Ego CAV Telemetry</span>
+        <span id="speed-kmh" style="color: var(--accent-cyan); font-weight: bold; font-family: var(--font-mono);">50.1 KM/H</span>
+      </div>
+      <div class="stat-row">
+        <span>Position:</span>
+        <span class="stat-val" id="stat-pos">2065.2, 3107.6</span>
+      </div>
+      <div class="stat-row">
+        <span>Heading:</span>
+        <span class="stat-val" id="stat-heading">35.8°</span>
+      </div>
+      <div class="stat-row">
+        <span>Signal Phase:</span>
+        <span class="stat-val" id="stat-signal" style="color: var(--accent-green);">GREEN (9.0s)</span>
+      </div>
+      <div class="stat-row">
+        <span>Optical Vision:</span>
+        <span class="stat-val" id="stat-optical" style="color: var(--accent-green);">GREEN_CONFIRMED</span>
+      </div>
+      <div class="stat-row">
+        <span>Actuator Action:</span>
+        <span class="stat-val" id="stat-actuator" style="color: var(--accent-cyan);">NORMAL_CRUISE</span>
+      </div>
+      <div class="stat-row">
+        <span>Active Camera:</span>
+        <span class="stat-val" id="stat-cam" style="color: var(--accent-cyan);">CHASE CAM</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Campus Elements In Frame</span>
+        <span id="fps-badge">60 FPS</span>
+      </div>
+      <div class="stat-row">
+        <span>Road Surface:</span>
+        <span class="stat-val" style="color: #94a3b8;">Dark Asphalt + Lanes</span>
+      </div>
+      <div class="stat-row">
+        <span>Ego CAV:</span>
+        <span class="stat-val" style="color: var(--accent-cyan);">Aerodynamic CAV (4 Wheels)</span>
+      </div>
+      <div class="stat-row">
+        <span>Active Fleet:</span>
+        <span class="stat-val" id="stat-vehs" style="color: var(--accent-yellow);">19 Cars Moving in Traffic</span>
+      </div>
+      <div class="stat-row">
+        <span>Pedestrians:</span>
+        <span class="stat-val" id="stat-peds" style="color: #66ccff;">5 VRUs On Sidewalks</span>
+      </div>
+      <div class="stat-row">
+        <span>RSU Towers:</span>
+        <span class="stat-val" style="color: var(--accent-green);">2 RSUs (RSU-01, RSU-04)</span>
+      </div>
+      <div class="stat-row">
+        <span>Traffic Signal:</span>
+        <span class="stat-val" id="stat-gantry" style="color: var(--accent-green);">4-Way Gantry (Active)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-right">
+    <div class="card">
+      <div class="card-title">
+        <span>Zero Trust IDS Status</span>
+        <span style="color: var(--accent-green);">100% ONLINE</span>
+      </div>
+      <div class="stat-row">
+        <span>DSRC Transceiver:</span>
+        <span class="stat-val" style="color: var(--accent-cyan);">5.9 GHz (Ch 172)</span>
+      </div>
+      <div class="stat-row">
+        <span>Multi-Modal IDS:</span>
+        <span class="stat-val" style="color: var(--accent-green);">Doppler + Vision Active</span>
+      </div>
+      <div class="stat-row">
+        <span>Slow-Path LLM:</span>
+        <span class="stat-val" style="color: var(--accent-cyan);">JSON Contract Ready</span>
+      </div>
+    </div>
+
+    <!-- Dedicated Cyber-Physical Attack & Defense Inspector -->
+    <div class="card" id="attack-inspector-card" style="margin-top: 10px; border-left: 3px solid var(--accent-green); transition: all 0.3s ease;">
+      <div class="card-title">
+        <span id="att-title">🛡️ DEFENSE: NORMAL COOPERATIVE</span>
+        <span id="att-badge" style="color: var(--accent-green); font-size: 10px; font-weight: bold;">TRUST 1.00 ✓</span>
+      </div>
+      <div class="stat-row">
+        <span>Attack Vector:</span>
+        <span class="stat-val" id="att-vector" style="color: var(--text-dim);">None (Authentic Baseline)</span>
+      </div>
+      <div class="stat-row">
+        <span>Exploit Target:</span>
+        <span class="stat-val" id="att-target" style="color: var(--text-dim);">Clean Mesh Operation</span>
+      </div>
+      <div class="stat-row">
+        <span>ZTA Policy Check:</span>
+        <span class="stat-val" id="att-check" style="color: var(--accent-green);">Multi-Modal Sensor Agreement</span>
+      </div>
+      <div class="stat-row">
+        <span>Actuator Response:</span>
+        <span class="stat-val" id="att-action" style="color: var(--accent-cyan);">Nominal Cruising Policy</span>
+      </div>
+    </div>
+
+    <!-- Live V2X Message Feed -->
+    <div class="card" style="margin-top: 10px;">
+      <div class="card-title">
+        <span>Live V2X Packet Feed</span>
+        <span style="color: var(--accent-green); font-size: 10px;" id="comm-status">🟢 ACTIVE DIALOGUE</span>
+      </div>
+      <div class="log-container" id="log-container">
+        <!-- Live communication cards dynamically inserted here -->
+      </div>
+    </div>
+  </div>
+
+  <div class="playback-bar">
+    <div class="playback-row-top">
+      <button class="btn" id="btn-play" onclick="togglePlay()">⏸️ Pause</button>
+      <div class="speed-btn-group">
+        <button class="speed-btn" id="spd-025" onclick="setSpeed(0.25)">0.25x (Ultra)</button>
+        <button class="speed-btn active" id="spd-05" onclick="setSpeed(0.5)">0.5x (Deliberate)</button>
+        <button class="speed-btn" id="spd-10" onclick="setSpeed(1.0)">1.0x</button>
+      </div>
+      <input type="range" class="scrubber" id="scrubber" min="0" max="599" value="40" oninput="onScrub(this.value)">
+      <span id="time-display" style="font-family: var(--font-mono); font-size: 13px; font-weight: bold; width: 60px;">4.0s</span>
+    </div>
+    <div class="playback-row-bottom">
+      <span class="scenario-label">⚔️ Cyber Attack Lab:</span>
+      <button class="scen-btn active" id="scen-normal" onclick="setScenario('normal')">🟢 Normal Mesh Baseline</button>
+      <button class="scen-btn scen-danger" id="scen-v2i-spoof" onclick="setScenario('v2i_spoof')">🛑 Attack 1: RSU Green Wave Spoof (V2I)</button>
+      <button class="scen-btn scen-alert" id="scen-v2v-brake" onclick="setScenario('v2v_brake')">⚠️ Attack 2: Sybil Ghost Car Braking (V2V)</button>
+      <button class="scen-btn scen-alert" id="scen-v2p-cross" onclick="setScenario('v2p_cross')">🚶 Attack 3: False VRU Crosswalk (V2P)</button>
+      <button class="scen-btn scen-danger" id="scen-mesh-poison" onclick="setScenario('mesh_poison')">⚡ Attack 4: 4-RSU Mesh Poisoning (BFT)</button>
+    </div>
+  </div>
+
+  
+  <!-- TAB 2: LIVE SIMULATION & IDS PACKET LOG DASHBOARD -->
+  <div id="logs-tab-view">
+    <!-- LEFT COLUMN: Vehicle Behavior, Telemetry, and Trust Matrix -->
+    <div class="dash-left-col">
+      <!-- Vehicle Behavior & PEP Actuation Card -->
+      <div class="dash-card">
+        <div class="dash-card-header">
+          <span class="dash-card-title">🏎️ EGO CAV BEHAVIOR & ACTUATOR</span>
+          <span class="dash-pill green" id="dash-actuator-pill">NORMAL CRUISE</span>
+        </div>
+        
+        <div class="dash-metric-grid">
+          <div class="dash-metric-box">
+            <div class="dash-metric-lbl">SPEED</div>
+            <div class="dash-metric-val cyan" id="dash-speed-kmh">47.4 <span class="unit">KM/H</span></div>
+            <div class="dash-metric-sub" id="dash-speed-ms">13.17 m/s</div>
+          </div>
+          <div class="dash-metric-box">
+            <div class="dash-metric-lbl">ACCEL / DECEL</div>
+            <div class="dash-metric-val" id="dash-accel">-0.12 <span class="unit">m/s²</span></div>
+            <div class="dash-metric-sub" id="dash-brake-throttle">Throttle: 42%</div>
+          </div>
+          <div class="dash-metric-box">
+            <div class="dash-metric-lbl">STOP LINE DIST</div>
+            <div class="dash-metric-val yellow" id="dash-stop-dist">38.4 <span class="unit">m</span></div>
+            <div class="dash-metric-sub" id="dash-signal-phase">Signal: GREEN (7.5s)</div>
+          </div>
+          <div class="dash-metric-box">
+            <div class="dash-metric-lbl">PEP TRUST SCORE</div>
+            <div class="dash-metric-val green" id="dash-trust-score">1.00 <span class="unit">✓</span></div>
+            <div class="dash-metric-sub" id="dash-ids-latency">Latency: 4.2 μs</div>
+          </div>
+        </div>
+
+        <!-- Live Speedometer Progress Bar -->
+        <div class="dash-bar-group">
+          <div class="dash-bar-row">
+            <span>Velocity (0 - 60 km/h)</span>
+            <span id="dash-spd-bar-val">47.4 km/h</span>
+          </div>
+          <div class="dash-progress-track">
+            <div class="dash-progress-fill cyan" id="dash-spd-fill" style="width: 79%;"></div>
+          </div>
+        </div>
+
+        <!-- Real-Time Actuator Logic Explainer -->
+        <div class="actuator-explainer-box" id="dash-actuator-explain">
+          <div class="explainer-title">🤖 PEP Actuation Logic & Reasoning:</div>
+          <div class="explainer-text" id="dash-explainer-text">
+            Nominal cruising policy active. Dual-channel verification confirms optical camera sees GREEN lamp matching RSU-04 wireless SPaT. Radar Doppler reports clear front path.
+          </div>
+        </div>
+      </div>
+
+      <!-- Station & Mesh Trust Score Table -->
+      <div class="dash-card">
+        <div class="dash-card-header">
+          <span class="dash-card-title">🌐 NETWORK TRUST SCORES & REPUTATION</span>
+          <span class="dash-pill cyan">NIST SP 800-207</span>
+        </div>
+        <div class="trust-table-wrapper">
+          <table class="trust-table">
+            <thead>
+              <tr>
+                <th>ENTITY / STATION</th>
+                <th>TYPE</th>
+                <th>TRUST</th>
+                <th>STATUS</th>
+              </tr>
+            </thead>
+            <tbody id="dash-trust-tbody">
+              <!-- Populated live via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Zero Trust Live Packet Processing Stream & Inspector -->
+    <div class="dash-right-col">
+      <div class="dash-card full-height">
+        <div class="dash-card-header">
+          <div class="log-controls-left" style="display:flex; align-items:center; gap:8px;">
+            <span class="dash-card-title">⚡ REAL-TIME ZERO TRUST PACKET STREAM</span>
+            <span class="live-dot-pulse" id="dash-live-dot">● LIVE STREAM</span>
+            <button class="btn" id="btn-play-logs" onclick="togglePlay()" style="padding: 4px 10px; font-size: 11px; margin-left: 6px; background: rgba(255,255,255,0.08);">⏸️ Pause</button>
+          </div>
+          <div class="log-filter-btns">
+            <button class="filter-btn active" id="f-all" onclick="setLogFilter('all')">All (<span id="cnt-all">0</span>)</button>
+            <button class="filter-btn allow" id="f-allow" onclick="setLogFilter('allow')">✔ Allow (<span id="cnt-allow">0</span>)</button>
+            <button class="filter-btn flag" id="f-flag" onclick="setLogFilter('flag')">⚠ Flag (<span id="cnt-flag">0</span>)</button>
+            <button class="filter-btn revoke" id="f-revoke" onclick="setLogFilter('revoke')">✖ Revoke (<span id="cnt-revoke">0</span>)</button>
+            <button class="filter-btn clear" onclick="clearLiveLogs()">🗑️ Clear</button>
+          </div>
+        </div>
+
+        <!-- Telemetry Mini Bar in Right Column -->
+        <div class="dash-mini-telemetry" style="display: flex; gap: 10px; background: rgba(0,0,0,0.4); border-radius: 8px; padding: 6px 12px; margin-bottom: 8px; align-items: center; justify-content: space-between; font-size: 11px; border: 1px solid rgba(255,255,255,0.06);">
+          <div><span style="color: var(--text-dim);">Ego Speed:</span> <b id="dash-mini-spd" style="color: var(--accent-cyan); font-family: var(--font-mono);">47.4 km/h</b></div>
+          <div><span style="color: var(--text-dim);">ZTA Trust:</span> <b id="dash-mini-trust" style="color: var(--accent-green); font-family: var(--font-mono);">1.000</b></div>
+          <div><span style="color: var(--text-dim);">Actuator:</span> <span class="dash-pill green" id="dash-mini-act" style="font-size: 10px; padding: 2px 6px;">NORMAL CRUISE</span></div>
+          <div><span style="color: var(--text-dim);">Sync:</span> <b style="color: var(--accent-cyan); font-size: 10px;">⚡ TERMINAL SYNCED</b></div>
+        </div>
+
+        <!-- Live Packet Terminal Stream -->
+        <div class="dash-terminal-container" id="dash-terminal-stream">
+          <!-- Live log cards inserted dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="webgl-canvas"></canvas>
+
+  <script>
+    // ── GLOBAL STATE (Declared first to avoid TDZ errors) ──
+    var activeMainTab = "split";
+    var activeLogFilter = "all";
+    var liveLogEntries = [];
+    var logCounter = 0;
+    var counts = { all: 0, allow: 0, flag: 0, revoke: 0 };
+    var currentScenario = "normal";
+
+
+
+    // Safe non-blocking Bridge helper
+    function safeBridgeSend(payload) {
+      try {
+        const url = (window.location.protocol.startsWith('http')) ? '/api/scenario' : 'http://localhost:8080/api/scenario';
+        fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
+    // --- 1. PROCEDURAL WINDOW TEXTURE GENERATOR ---
+    function createProceduralWindowTexture(facadeColorHex) {
+      const cvs = document.createElement("canvas");
+      cvs.width = 128;
+      cvs.height = 128;
+      const ctx = cvs.getContext("2d");
+
+      ctx.fillStyle = facadeColorHex;
+      ctx.fillRect(0, 0, 128, 128);
+
+      const grad = ctx.createLinearGradient(0, 128, 0, 0);
+      grad.addColorStop(0, "rgba(0, 0, 0, 0.4)");
+      grad.addColorStop(0.3, "rgba(0, 0, 0, 0.08)");
+      grad.addColorStop(1, "rgba(255, 255, 255, 0.15)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+
+      for (let y = 14; y < 128; y += 30) {
+        for (let x = 12; x < 128; x += 28) {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+          ctx.fillRect(x, y, 16, 20);
+          ctx.fillStyle = "rgba(90, 150, 220, 0.55)";
+          ctx.fillRect(x + 2, y + 2, 12, 7);
+          ctx.fillStyle = "rgba(40, 70, 110, 0.7)";
+          ctx.fillRect(x + 2, y + 10, 12, 8);
+          if ((x * y) % 5 === 0) {
+            ctx.fillStyle = "rgba(255, 220, 130, 0.75)";
+            ctx.fillRect(x + 2, y + 2, 12, 16);
+          }
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(cvs);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 3);
+      return tex;
+    }
+
+    // --- 2. THREE.JS INITIALIZATION ---
+    const canvas = document.getElementById("webgl-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0e1726); // Rich Dusk Horizon
+    scene.fog = new THREE.FogExp2(0x0e1726, 0.0015);
+
+    const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.5, 4000);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
+    controls.minDistance = 3.0;
+    controls.maxDistance = 1800.0;
+    controls.enabled = false;
+
+    // URL parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentCamMode = urlParams.get("mode") || "chase";
+    const initialT = parseFloat(urlParams.get("t") || "4.0");
+
+    // Atmospheric Sky Dome
+    const skyGeo = new THREE.SphereGeometry(3200, 24, 16);
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x111c30, side: THREE.BackSide });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    scene.add(skyDome);
+
+    // Directional & Ambient Sun Lighting for Real Facade Depth
+    const ambientLight = new THREE.AmbientLight(0xd4e4fc, 0.85);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff1db, 1.5);
+    sunLight.position.set(350, 650, 280);
+    scene.add(sunLight);
+
+    const fillLight = new THREE.DirectionalLight(0x4070a0, 0.65);
+    fillLight.position.set(-300, 250, -250);
+    scene.add(fillLight);
+
+    // --- 3. CAMPUS LAWN GROUND PLANE ---
+    const groundGeo = new THREE.PlaneGeometry(6000, 6000);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x162c1d, // Vibrant campus grass green
+      roughness: 0.95
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(2000, 0.0, -2500);
+    scene.add(ground);
+
+    // --- 4. REAL ASPHALT ROAD CORRIDORS WITH LANE MARKINGS ---
+    const assets = window.CAMPUS_ASSETS || { buildings: [], roads: [] };
+    const roadGroup = new THREE.Group();
+
+    const asphaltMat = new THREE.MeshStandardMaterial({
+      color: 0x22262e, // Crisp Dark Asphalt Gray
+      roughness: 0.85,
+      metalness: 0.15,
+      side: THREE.DoubleSide
+    });
+
+    const curbMat = new THREE.MeshStandardMaterial({
+      color: 0xdde3ea, // Clean White Concrete Curb
+      roughness: 0.8,
+      side: THREE.DoubleSide
+    });
+
+    const yellowCenterMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b, // Indian/Campus Yellow Centerline
+      side: THREE.DoubleSide
+    });
+
+    assets.roads.forEach(r => {
+      if (!r.points || r.points.length < 2) return;
+      const pts = r.points;
+      const roadW = 8.5; // Two wide vehicle lanes
+      const halfW = roadW / 2.0;
+      const curbW = 0.4;
+      const centerW = 0.25;
+
+      const asphaltVerts = [];
+      const curbVerts = [];
+      const centerVerts = [];
+
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+
+        // 2D vector in XZ plane
+        const dx = p2[0] - p1[0];
+        const dz = - (p2[1] - p1[1]);
+        const len = Math.hypot(dx, dz) || 1e-4;
+        const nx = -dz / len;
+        const nz = dx / len;
+
+        // Asphalt corners (at y = 0.12)
+        const x1L = p1[0] + nx * halfW;
+        const z1L = -p1[1] + nz * halfW;
+        const x1R = p1[0] - nx * halfW;
+        const z1R = -p1[1] - nz * halfW;
+
+        const x2L = p2[0] + nx * halfW;
+        const z2L = -p2[1] + nz * halfW;
+        const x2R = p2[0] - nx * halfW;
+        const z2R = -p2[1] - nz * halfW;
+
+        // Triangles with CCW winding: (1L, 2L, 1R) and (1R, 2L, 2R)
+        asphaltVerts.push(
+          x1L, 0.12, z1L,  x2L, 0.12, z2L,  x1R, 0.12, z1R,
+          x1R, 0.12, z1R,  x2L, 0.12, z2L,  x2R, 0.12, z2R
+        );
+
+        // Left Curb (y = 0.14)
+        const x1CL = p1[0] + nx * (halfW + curbW);
+        const z1CL = -p1[1] + nz * (halfW + curbW);
+        const x2CL = p2[0] + nx * (halfW + curbW);
+        const z2CL = -p2[1] + nz * (halfW + curbW);
+        curbVerts.push(
+          x1CL, 0.14, z1CL,  x2CL, 0.14, z2CL,  x1L, 0.14, z1L,
+          x1L, 0.14, z1L,   x2CL, 0.14, z2CL,  x2L, 0.14, z2L
+        );
+
+        // Right Curb (y = 0.14)
+        const x1CR = p1[0] - nx * (halfW + curbW);
+        const z1CR = -p1[1] - nz * (halfW + curbW);
+        const x2CR = p2[0] - nx * (halfW + curbW);
+        const z2CR = -p2[1] - nz * (halfW + curbW);
+        curbVerts.push(
+          x1R, 0.14, z1R,  x2R, 0.14, z2R,  x1CR, 0.14, z1CR,
+          x1CR, 0.14, z1CR, x2R, 0.14, z2R,  x2CR, 0.14, z2CR
+        );
+
+        // Yellow Centerline (y = 0.15)
+        const c1L = p1[0] + nx * (centerW / 2);
+        const c1Z = -p1[1] + nz * (centerW / 2);
+        const c1R = p1[0] - nx * (centerW / 2);
+        const c1ZR = -p1[1] - nz * (centerW / 2);
+
+        const c2L = p2[0] + nx * (centerW / 2);
+        const c2Z = -p2[1] + nz * (centerW / 2);
+        const c2R = p2[0] - nx * (centerW / 2);
+        const c2ZR = -p2[1] - nz * (centerW / 2);
+
+        centerVerts.push(
+          c1L, 0.15, c1Z,  c2L, 0.15, c2Z,  c1R, 0.15, c1ZR,
+          c1R, 0.15, c1ZR, c2L, 0.15, c2Z,  c2R, 0.15, c2ZR
+        );
+      }
+
+      if (asphaltVerts.length > 0) {
+        const ag = new THREE.BufferGeometry();
+        ag.setAttribute("position", new THREE.Float32BufferAttribute(asphaltVerts, 3));
+        ag.computeVertexNormals();
+        roadGroup.add(new THREE.Mesh(ag, asphaltMat));
+
+        const cg = new THREE.BufferGeometry();
+        cg.setAttribute("position", new THREE.Float32BufferAttribute(curbVerts, 3));
+        cg.computeVertexNormals();
+        roadGroup.add(new THREE.Mesh(cg, curbMat));
+
+        const cng = new THREE.BufferGeometry();
+        cng.setAttribute("position", new THREE.Float32BufferAttribute(centerVerts, 3));
+        cng.computeVertexNormals();
+        roadGroup.add(new THREE.Mesh(cng, yellowCenterMat));
+      }
+    });
+    scene.add(roadGroup);
+
+    // --- 5. 3D EXTRUDED BUILDINGS WITH FACADES ---
+    const windowTextures = {
+      academic: createProceduralWindowTexture("#d4976a"),
+      brick_red: createProceduralWindowTexture("#9e3f30"),
+      neoclassical: createProceduralWindowTexture("#f2ebdc"),
+      modern_concrete: createProceduralWindowTexture("#58697a")
+    };
+
+    const roofMaterials = {
+      academic: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }),
+      brick_red: new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.75 }),
+      neoclassical: new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.3, roughness: 0.4 }),
+      modern_concrete: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
+    };
+
+    const buildingGroup = new THREE.Group();
+    assets.buildings.forEach(b => {
+      if (!b.points || b.points.length < 3) return;
+      try {
+        const shape = new THREE.Shape();
+        shape.moveTo(b.points[0][0], b.points[0][1]);
+        for (let i = 1; i < b.points.length; i++) {
+          shape.lineTo(b.points[i][0], b.points[i][1]);
+        }
+        shape.closePath();
+
+        const h = b.height || 10.0;
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2);
+
+        const pal = b.palette || "academic";
+        const tex = windowTextures[pal] || windowTextures.academic;
+        const facadeMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, metalness: 0.15 });
+        buildingGroup.add(new THREE.Mesh(geo, facadeMat));
+
+        // Roof Styles
+        const cx = b.centroid[0];
+        const cy = b.centroid[1];
+        const roofMat = roofMaterials[pal];
+
+        if (pal === "brick_red") {
+          const roofGeo = new THREE.ConeGeometry(Math.max(6.0, h * 0.45), 3.5, 4);
+          const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+          roofMesh.position.set(cx, h + 1.75, -cy);
+          roofMesh.rotation.y = Math.PI / 4;
+          buildingGroup.add(roofMesh);
+        } else if (pal === "neoclassical" || b.height >= 20.0) {
+          const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.2, 5.0, 8), roofMat);
+          tower.position.set(cx, h + 2.5, -cy);
+          buildingGroup.add(tower);
+
+          const cupola = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x006688 }));
+          cupola.position.set(cx, h + 5.8, -cy);
+          buildingGroup.add(cupola);
+        }
+      } catch (err) {}
+    });
+    scene.add(buildingGroup);
+
+    // --- 6. RSU INFRASTRUCTURE TOWER MODEL ---
+    function createRSUTower() {
+      const g = new THREE.Group();
+      const mastMat = new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.9, roughness: 0.3 });
+
+      // Concrete Foundation Base
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 0.6, 8), new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9 }));
+      base.position.y = 0.3;
+      g.add(base);
+
+      // Steel Telecom Mast
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.38, 12.0, 10), mastMat);
+      mast.position.y = 6.3;
+      g.add(mast);
+
+      // Crossbar Antenna Arm
+      const crossbar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.15, 0.15), mastMat);
+      crossbar.position.y = 11.2;
+      g.add(crossbar);
+
+      // DSRC Transceiver Box
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.35), new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.3 }));
+      box.position.set(0.65, 11.2, 0.1);
+      g.add(box);
+
+      // Status Blinker LED
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0x00ff88 }));
+      led.position.set(0.65, 11.0, 0.3);
+      g.add(led);
+
+      // Radar Dome on Apex
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 12), new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x00aacc, emissiveIntensity: 0.85 }));
+      dome.position.y = 12.5;
+      g.add(dome);
+
+      return g;
+    }
+
+    // --- 6.1 DUAL 3D TRAFFIC LIGHT GANTRY AT 4-WAY JUNCTION 9767776410 ---
+    function createTrafficLightGantry() {
+      const g = new THREE.Group();
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.85 });
+      const housingMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+
+      // 1. Vertical Steel Post
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 7.8, 12), steelMat);
+      post.position.set(0, 3.9, 0);
+      g.add(post);
+
+      // 2. Horizontal Cantilever Arm spanning across the 2-lane approach
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.20, 9.5, 10), steelMat);
+      arm.rotation.z = Math.PI / 2;
+      arm.position.set(-4.2, 7.2, 0);
+      g.add(arm);
+
+      // 3. Diagonal Support Strut
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.0, 8), steelMat);
+      strut.rotation.z = Math.PI / 4;
+      strut.position.set(-1.2, 6.0, 0);
+      g.add(strut);
+
+      // Helper function to build a 3-aspect signal head
+      function createSignalHead() {
+        const hg = new THREE.Group();
+        // Housing Box
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.85, 0.45), housingMat);
+        hg.add(box);
+
+        // Visors / Hoods
+        const visorMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.8 });
+        [0.55, 0, -0.55].forEach(vy => {
+          const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.30, 8, 1, true, 0, Math.PI), visorMat);
+          visor.rotation.x = Math.PI / 2;
+          visor.rotation.y = Math.PI;
+          visor.position.set(0, vy + 0.14, 0.22);
+          hg.add(visor);
+        });
+
+        // 3 Glowing Bulbs: Red, Amber, Green
+        const bulbGeo = new THREE.SphereGeometry(0.19, 16, 12);
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xff0033, emissive: 0xff0022, emissiveIntensity: 2.8 });
+        const amberMat = new THREE.MeshStandardMaterial({ color: 0x221100, emissive: 0x000000, emissiveIntensity: 0.0 });
+        const greenMat = new THREE.MeshStandardMaterial({ color: 0x002200, emissive: 0x000000, emissiveIntensity: 0.0 });
+
+        const redBulb = new THREE.Mesh(bulbGeo, redMat);
+        redBulb.position.set(0, 0.55, 0.18);
+        const amberBulb = new THREE.Mesh(bulbGeo, amberMat);
+        amberBulb.position.set(0, 0.0, 0.18);
+        const greenBulb = new THREE.Mesh(bulbGeo, greenMat);
+        greenBulb.position.set(0, -0.55, 0.18);
+
+        hg.add(redBulb, amberBulb, greenBulb);
+        hg.userData = { redBulb, redMat, amberBulb, amberMat, greenBulb, greenMat };
+        return hg;
+      }
+
+      // Overhead Signal Head (Center Lane POV)
+      const headOverhead = createSignalHead();
+      headOverhead.position.set(-4.5, 6.2, 0);
+      headOverhead.rotation.y = -Math.PI / 3.4;
+      g.add(headOverhead);
+
+      // Curbside Signal Head (Eye-level POV)
+      const headCurbside = createSignalHead();
+      headCurbside.position.set(0.6, 3.2, 0);
+      headCurbside.rotation.y = -Math.PI / 3.4;
+      g.add(headCurbside);
+
+      // 3D Glowing Stop Line Bar on Asphalt
+      const stopLineGeo = new THREE.BoxGeometry(8.5, 0.08, 0.65);
+      const stopLineMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+      const stopLine = new THREE.Mesh(stopLineGeo, stopLineMat);
+      stopLine.position.set(-3.5, 0.14, -4.5);
+      stopLine.rotation.y = -Math.PI / 3.4;
+      g.add(stopLine);
+
+      g.userData = { headOverhead, headCurbside, stopLine, stopLineMat };
+      return g;
+    }
+
+    // Instantiate RSUs & Traffic Light Gantry
+    const teleData = window.TELEMETRY_DATA || { rsus: [], frames: [] };
+    teleData.rsus.forEach(r => {
+      const tower = createRSUTower();
+      tower.position.set(r.x, 0, -r.y);
+      scene.add(tower);
+    });
+
+    // Place Traffic Light Gantry at 4-Way Junction 9767776410
+    const trafficLightGantry = createTrafficLightGantry();
+    trafficLightGantry.position.set(2129.5, 0, -3195.0);
+    scene.add(trafficLightGantry);
+
+    // --- 6.5 DYNAMIC 3D BILLBOARD SPRITE GENERATOR ---
+    function createBillboardSprite(title, subtitle, colorHex = "#00f0ff") {
+      const cvs = document.createElement("canvas");
+      cvs.width = 512;
+      cvs.height = 144;
+      const ctx = cvs.getContext("2d");
+      let tex = null;
+
+      function update(t, sub, col = colorHex, borderCol = col) {
+        ctx.clearRect(0, 0, 512, 144);
+        // Rounded Dark Card
+        ctx.fillStyle = "rgba(10, 18, 34, 0.92)";
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.roundRect(8, 8, 496, 128, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top Accent Bar
+        ctx.fillStyle = borderCol;
+        ctx.fillRect(8, 8, 496, 10);
+
+        // Title
+        ctx.font = "bold 28px sans-serif";
+        ctx.fillStyle = col;
+        ctx.textAlign = "center";
+        ctx.fillText(t, 256, 58);
+
+        // Subtext / telemetry
+        ctx.font = "bold 20px monospace";
+        ctx.fillStyle = "#f0f6fc";
+        ctx.fillText(sub, 256, 108);
+
+        if (tex) {
+          tex.needsUpdate = true;
+        }
+      }
+
+      update(title, subtitle, colorHex);
+      tex = new THREE.CanvasTexture(cvs);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(6.8, 1.9, 1.0);
+      sprite.userData = { cvs, ctx, tex, update };
+      return sprite;
+    }
+
+    // Billboards for all 4 RSUs forming the Square Perimeter Mesh
+    const rsu04Billboard = createBillboardSprite("📡 RSU-04 (WEST MASTER)", "SPaT: GREEN | 5.9 GHz DSRC", "#00ff88");
+    rsu04Billboard.position.set(2135.0, 14.5, -3198.0);
+    scene.add(rsu04Billboard);
+
+    const rsu01Billboard = createBillboardSprite("📡 RSU-01 (SOUTH CORRIDOR)", "CPM: MULTI-AGENT RADAR", "#00f0ff");
+    rsu01Billboard.position.set(2045.0, 14.5, -3080.0);
+    scene.add(rsu01Billboard);
+
+    const rsu02Billboard = createBillboardSprite("📡 RSU-02 (EAST CORRIDOR)", "CPM: MESH GATEKEEPER", "#38bdf8");
+    rsu02Billboard.position.set(2210.0, 14.5, -3160.0);
+    scene.add(rsu02Billboard);
+
+    const rsu03Billboard = createBillboardSprite("📡 RSU-03 (NORTH ACADEMIC)", "CPM: RADAR PERCEPTION", "#38bdf8");
+    rsu03Billboard.position.set(2160.0, 14.5, -3270.0);
+    scene.add(rsu03Billboard);
+
+    const tlBillboard = createBillboardSprite("🚦 CIVIL 4-WAY JUNCTION", "SIGNAL: GREEN (9.0s) | VERIFIED ✓", "#00ff88");
+    tlBillboard.position.set(2129.5, 9.4, -3195.0);
+    scene.add(tlBillboard);
+
+    // --- 4-RSU COOPERATIVE EDGE MESH NETWORK LINKS ---
+    const rsuMeshNodes = [
+      new THREE.Vector3(2045.0, 11.5, -3080.0), // RSU-01 South
+      new THREE.Vector3(2210.0, 11.5, -3160.0), // RSU-02 East
+      new THREE.Vector3(2160.0, 11.5, -3270.0), // RSU-03 North
+      new THREE.Vector3(2135.0, 11.5, -3198.0)  // RSU-04 West
+    ];
+
+    const rsuMeshLines = [];
+    const rsuMeshMat = new THREE.LineDashedMaterial({
+      color: 0x38bdf8,
+      dashSize: 3.5,
+      gapSize: 2.0,
+      linewidth: 3,
+      transparent: true,
+      opacity: 0.85
+    });
+
+    for (let i = 0; i < 4; i++) {
+      const p1 = rsuMeshNodes[i];
+      const p2 = rsuMeshNodes[(i + 1) % 4];
+      const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+      const line = new THREE.Line(geo, rsuMeshMat);
+      line.computeLineDistances();
+      scene.add(line);
+      rsuMeshLines.push(line);
+    }
+
+    // Circulating Inter-RSU Mesh Packets
+    const rsuMeshPackets = [];
+    const meshPktGeo = new THREE.SphereGeometry(0.42, 12, 12);
+    for (let i = 0; i < 8; i++) {
+      const pMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const pMesh = new THREE.Mesh(meshPktGeo, pMat);
+      scene.add(pMesh);
+      rsuMeshPackets.push({ mesh: pMesh, seg: i % 4, offset: Math.floor(i / 4) * 0.5 });
+    }
+
+    // Mesh Center 3D Floating Billboard
+    const rsuMeshBillboard = createBillboardSprite(
+      "🌐 4-RSU EDGE MESH (BFT CONSENSUS)",
+      "Collective Perception • Zero Trust Perimeter",
+      "#38bdf8"
+    );
+    rsuMeshBillboard.position.set(2137.5, 17.5, -3177.0);
+    scene.add(rsuMeshBillboard);
+
+    // --- 6.6 3D VISUAL DATA FLOW PIPELINE (TRAFFIC LIGHT -> RSU -> EGO CAR) ---
+    const tlcBasePos = new THREE.Vector3(2129.5, 1.2, -3195.0);
+    const rsu04CabinetPos = new THREE.Vector3(2135.0, 1.5, -3198.0);
+    const rsu04AntennaPos = new THREE.Vector3(2135.0, 11.5, -3198.0);
+    const tlOverheadHeadPos = new THREE.Vector3(2125.0, 6.2, -3195.0);
+
+    // 1. Physical Conduit Pipe & Curve between Traffic Light Controller and RSU-04
+    const cableMid = new THREE.Vector3().addVectors(tlcBasePos, rsu04CabinetPos).multiplyScalar(0.5);
+    cableMid.y = 0.5; // Runs along ground curb
+    const cableCurve = new THREE.QuadraticBezierCurve3(tlcBasePos, cableMid, rsu04CabinetPos);
+    const cableGeo = new THREE.TubeGeometry(cableCurve, 32, 0.13, 8, false);
+    const cableMat = new THREE.MeshStandardMaterial({
+      color: 0xffb703,
+      emissive: 0xaa6600,
+      emissiveIntensity: 0.6,
+      roughness: 0.35,
+      metalness: 0.7
+    });
+    const cableMesh = new THREE.Mesh(cableGeo, cableMat);
+    scene.add(cableMesh);
+
+    // Glowing Yellow/Gold Pulses traveling from Traffic Light -> RSU-04 along cable
+    const cablePulses = [];
+    const cablePulseGeo = new THREE.SphereGeometry(0.32, 12, 12);
+    for (let i = 0; i < 4; i++) {
+      const pMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
+      const pMesh = new THREE.Mesh(cablePulseGeo, pMat);
+      scene.add(pMesh);
+      cablePulses.push({ mesh: pMesh, offset: i * 0.25 });
+    }
+
+    // Physical Cable 3D Floating Billboard
+    const cableBillboard = createBillboardSprite(
+      "⚡ PHYSICAL CABLE [MMU VERIFIED]",
+      "Traffic Signal ➔ RSU-04 Data Ingestion",
+      "#ffb703"
+    );
+    cableBillboard.position.set(cableMid.x, 2.7, cableMid.z);
+    scene.add(cableBillboard);
+
+    // 2. High-Visibility Wireless V2I Beam from RSU-04 Antenna to Ego CAV
+    const v2iLineGeo = new THREE.BufferGeometry().setFromPoints([
+      rsu04AntennaPos,
+      new THREE.Vector3(2065.0, 1.5, -3107.0)
+    ]);
+    const v2iLineMat = new THREE.LineDashedMaterial({
+      color: 0x00f0ff,
+      dashSize: 2.2,
+      gapSize: 1.1,
+      linewidth: 3,
+      transparent: true,
+      opacity: 0.85
+    });
+    const v2iStreamLine = new THREE.Line(v2iLineGeo, v2iLineMat);
+    v2iStreamLine.computeLineDistances();
+    scene.add(v2iStreamLine);
+
+    // Flying Cyan SPaT Data Packets traveling from RSU-04 -> Ego CAV
+    const v2iPackets = [];
+    const v2iPacketGeo = new THREE.SphereGeometry(0.38, 12, 12);
+    for (let i = 0; i < 5; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+      const mesh = new THREE.Mesh(v2iPacketGeo, mat);
+      scene.add(mesh);
+      v2iPackets.push({ mesh, offset: i * 0.20 });
+    }
+
+    // 3. Direct Optical Sightline from Traffic Light Overhead Head into Ego CAV Front Camera
+    const opticLineGeo = new THREE.BufferGeometry().setFromPoints([
+      tlOverheadHeadPos,
+      new THREE.Vector3(2065.0, 1.5, -3107.0)
+    ]);
+    const opticLineMat = new THREE.LineBasicMaterial({
+      color: 0x00ff88,
+      transparent: true,
+      opacity: 0.75,
+      linewidth: 3
+    });
+    const opticSightline = new THREE.Line(opticLineGeo, opticLineMat);
+    scene.add(opticSightline);
+
+    // Flowing Optical Photons along camera sightline
+    const opticPhotons = [];
+    const photonGeo = new THREE.SphereGeometry(0.26, 10, 10);
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+      const mesh = new THREE.Mesh(photonGeo, mat);
+      scene.add(mesh);
+      opticPhotons.push({ mesh, offset: i * 0.25 });
+    }
+
+    // --- 7. GENUINE CAR SILHOUETTE MODEL (CHASSIS, SLOPED GREENHOUSE, WHEELS, LIGHTS) ---
+    function createRealisticCar(colorHex = 0x00ff88, isEgo = false) {
+      const group = new THREE.Group();
+
+      const bodyPaintMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.25,
+        metalness: isEgo ? 0.75 : 0.4
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x0f1c2e,
+        roughness: 0.1,
+        metalness: 0.8
+      });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.9, roughness: 0.2 });
+
+      // 1. Lower Aerodynamic Body (Chassis)
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.48, 4.3), bodyPaintMat);
+      body.position.y = 0.52;
+      group.add(body);
+
+      // Front Hood Wedge
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.18, 1.3), bodyPaintMat);
+      hood.position.set(0, 0.65, -1.3);
+      group.add(hood);
+
+      // 2. Cabin / Greenhouse with Sloped Windshield
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.58, 2.3), glassMat);
+      cabin.position.set(0, 1.05, 0.2);
+      group.add(cabin);
+
+      // Sloped Front Windshield
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.08, 0.8), glassMat);
+      windshield.rotation.x = Math.PI / 4.8;
+      windshield.position.set(0, 0.98, -0.95);
+      group.add(windshield);
+
+      // Painted Roof
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.06, 1.7), bodyPaintMat);
+      roof.position.set(0, 1.36, 0.2);
+      group.add(roof);
+
+      // 3. Side Mirrors
+      const mirrorGeo = new THREE.BoxGeometry(0.24, 0.12, 0.14);
+      const mLeft = new THREE.Mesh(mirrorGeo, bodyPaintMat);
+      mLeft.position.set(-1.12, 0.92, -0.6);
+      const mRight = new THREE.Mesh(mirrorGeo, bodyPaintMat);
+      mRight.position.set(1.12, 0.92, -0.6);
+      group.add(mLeft, mRight);
+
+      // 4. 4 Articulated Wheels with Silver Rims
+      const wheelPos = [
+        [-1.06, 0.35, -1.35],
+        [1.06, 0.35, -1.35],
+        [-1.06, 0.35, 1.35],
+        [1.06, 0.35, 1.35]
+      ];
+
+      const wheels = [];
+      wheelPos.forEach(([wx, wy, wz]) => {
+        const wheelGroup = new THREE.Group();
+        wheelGroup.position.set(wx, wy, wz);
+
+        // Dark Tire
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.26, 16), tireMat);
+        tire.rotation.z = Math.PI / 2;
+        wheelGroup.add(tire);
+
+        // Silver Metallic Rim
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.27, 12), rimMat);
+        rim.rotation.z = Math.PI / 2;
+        wheelGroup.add(rim);
+
+        group.add(wheelGroup);
+        wheels.push(wheelGroup);
+      });
+
+      // 5. Dual Headlights
+      const hlMat = new THREE.MeshStandardMaterial({ color: 0xf0f9ff, emissive: 0xe0f2fe, emissiveIntensity: 1.5 });
+      const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.08), hlMat);
+      hlL.position.set(-0.72, 0.65, -2.16);
+      const hlR = hlL.clone();
+      hlR.position.x = 0.72;
+      group.add(hlL, hlR);
+
+      // 6. Glowing Red LED Taillight Lightbar
+      const tlMat = new THREE.MeshStandardMaterial({ color: 0xff0033, emissive: 0xff0033, emissiveIntensity: 2.0 });
+      const taillightBar = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.1, 0.08), tlMat);
+      taillightBar.position.set(0, 0.72, 2.16);
+      group.add(taillightBar);
+
+      group.userData = { wheels, isEgo, bodyPaintMat, tlMat };
+      return group;
+    }
+
+    // --- 8. HUMANOID PEDESTRIAN MODEL WITH ARTICULATED SKELETON ---
+    function createHumanoidPedestrian() {
+      const g = new THREE.Group();
+
+      const jacketMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.5 });
+
+      // Torso / Jacket
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.65, 8), jacketMat);
+      torso.position.y = 1.05;
+      g.add(torso);
+
+      // Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), skinMat);
+      head.position.y = 1.52;
+      g.add(head);
+
+      // Arms
+      const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 6), jacketMat);
+      armL.position.set(-0.25, 1.0, 0);
+      const armR = armL.clone();
+      armR.position.x = 0.25;
+      g.add(armL, armR);
+
+      // Legs
+      const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.72, 6), pantsMat);
+      legL.position.set(-0.1, 0.36, 0);
+      const legR = legL.clone();
+      legR.position.x = 0.1;
+      g.add(legL, legR);
+
+      // Glowing Pedestrian Safety Aura
+      const auraGeo = new THREE.RingGeometry(0.6, 0.9, 24);
+      auraGeo.rotateX(-Math.PI / 2);
+      const auraMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+      const aura = new THREE.Mesh(auraGeo, auraMat);
+      aura.position.y = 0.08;
+      g.add(aura);
+
+      g.userData = { legL, legR, armL, armR, aura };
+      return g;
+    }
+
+    // Create Ego CAV & Frustum
+    const egoCar = createRealisticCar(0x00f0ff, true);
+    scene.add(egoCar);
+
+    // Floating Billboard for Ego CAV (Visible in Orbit / Top / Cockpit modes)
+    const egoBillboard = createBillboardSprite("🏎️ EGO CAV", "ZTA ACTIVE | TRUST: 1.00", "#00f0ff");
+    egoBillboard.position.set(0, 2.7, 0);
+    egoBillboard.visible = false; // Hidden in Chase Cam to keep line of sight 100% open
+    egoCar.add(egoBillboard);
+    egoCar.userData.billboard = egoBillboard;
+
+    // Subtle flat radar sweep on asphalt (Toggled OFF by default)
+    const frustumGeo = new THREE.RingGeometry(2.0, 22.0, 24, 1, -Math.PI / 4, Math.PI / 2);
+    frustumGeo.rotateX(-Math.PI / 2);
+    const frustumMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.18, side: THREE.DoubleSide });
+    const frustumMesh = new THREE.Mesh(frustumGeo, frustumMat);
+    frustumMesh.position.set(0, 0.16, 0);
+    frustumMesh.visible = false; // OFF BY DEFAULT per User Requirement
+    egoCar.add(frustumMesh);
+
+    function toggleFrustum() {
+      frustumMesh.visible = !frustumMesh.visible;
+      document.getElementById("btn-frustum").textContent = `📡 Sensor Cone: ${frustumMesh.visible ? 'ON' : 'OFF'}`;
+      document.getElementById("btn-frustum").classList.toggle("active", frustumMesh.visible);
+    }
+
+    // Pools for Traffic & Pedestrians
+    const trafficPool = new Map();
+    const pedestrianPool = new Map();
+
+    // --- 9. CAMERA CONTROLLER ---
+    function setCamMode(mode) {
+      currentCamMode = mode;
+      document.querySelectorAll(".view-controls .btn").forEach(b => {
+        if (b.id.startsWith("btn-cam-")) b.classList.remove("active");
+      });
+      const btn = document.getElementById("btn-cam-" + mode);
+      if (btn) btn.classList.add("active");
+      document.getElementById("stat-cam").textContent = mode.toUpperCase() + " CAM";
+
+      // Keep ego billboard hidden during chase cam for unobstructed front visibility
+      if (egoBillboard) egoBillboard.visible = (mode !== "chase");
+
+      if (mode === "orbit") {
+        controls.enabled = true;
+        controls.target.set(egoCar.position.x, egoCar.position.y + 1.5, egoCar.position.z);
+        controls.update();
+      } else {
+        controls.enabled = false;
+      }
+    }
+
+    function updateCamera() {
+      const yaw = egoCar.rotation.y;
+
+      if (currentCamMode === "chase") {
+        // Direct, robust chase camera positioned behind vehicle along heading
+        const camDist = 11.5;
+        const camHeight = 4.6;
+
+        camera.position.x = egoCar.position.x + Math.sin(yaw) * camDist;
+        camera.position.z = egoCar.position.z + Math.cos(yaw) * camDist;
+        camera.position.y = egoCar.position.y + camHeight;
+
+        const lookX = egoCar.position.x - Math.sin(yaw) * 24.0;
+        const lookZ = egoCar.position.z - Math.cos(yaw) * 24.0;
+        camera.lookAt(lookX, egoCar.position.y + 1.2, lookZ);
+      } else if (currentCamMode === "orbit") {
+        controls.target.set(egoCar.position.x, egoCar.position.y + 1.5, egoCar.position.z);
+        controls.update();
+      } else if (currentCamMode === "cockpit") {
+        camera.position.set(
+          egoCar.position.x - Math.sin(yaw) * 0.2,
+          egoCar.position.y + 1.15,
+          egoCar.position.z - Math.cos(yaw) * 0.2
+        );
+        camera.lookAt(
+          egoCar.position.x - Math.sin(yaw) * 25.0,
+          egoCar.position.y + 1.0,
+          egoCar.position.z - Math.cos(yaw) * 25.0
+        );
+      } else if (currentCamMode === "top") {
+        camera.position.set(egoCar.position.x, egoCar.position.y + 160.0, egoCar.position.z);
+        camera.lookAt(egoCar.position.x, 0, egoCar.position.z);
+      }
+    }
+
+    // Append to Live Log Feed
+    const logContainer = document.getElementById("log-container");
+    function appendCommLog(type, sender, receiver, info, verdict = "allow") {
+      // Safely forward to Live Dashboard
+      logToDashboard(type, sender, receiver, info, verdict);
+      if (!logContainer) return;
+      const card = document.createElement("div");
+      card.className = "log-card " + verdict.toLowerCase();
+      card.innerHTML = `
+        <div class="log-header">
+          <span>[${type}] ${sender} &rarr; ${receiver}</span>
+          <span style="color: ${verdict === 'allow' ? 'var(--accent-green)' : (verdict === 'revoke' ? 'var(--accent-red)' : 'var(--accent-yellow)')};">${verdict.toUpperCase()}</span>
+        </div>
+        <div class="log-body">${info}</div>
+      `;
+      logContainer.insertBefore(card, logContainer.firstChild);
+      while (logContainer.children.length > 5) {
+        logContainer.removeChild(logContainer.lastChild);
+      }
+    }
+
+    // --- 10. SIMULATION PLAYBACK ---
+    const frames = teleData.frames || [];
+    let currentFrameIdx = 0;
+    let isPlaying = false; // Paused at initial frame for crisp inspection
+
+    function updateSimulation(frameIdx) {
+      if (!frames || frames.length === 0) return;
+      const f = frames[Math.min(frameIdx, frames.length - 1)];
+      if (!f) return;
+
+      document.getElementById("time-display").textContent = f.t.toFixed(1) + "s";
+      document.getElementById("scrubber").value = frameIdx;
+
+      // Update Dashboard live metrics
+      updateDashboardMetrics(f);
+
+      // Update Ego Vehicle
+      if (f.ego) {
+        egoCar.position.set(f.ego.x, 0, -f.ego.y);
+        egoCar.rotation.y = - (f.ego.heading * Math.PI / 180);
+
+        document.getElementById("speed-kmh").textContent = (f.ego.speed * 3.6).toFixed(1) + " KM/H";
+        document.getElementById("stat-pos").textContent = `${f.ego.x.toFixed(1)}, ${f.ego.y.toFixed(1)}`;
+        document.getElementById("stat-heading").textContent = `${f.ego.heading.toFixed(1)}°`;
+
+        if (f.ego.actuator) {
+          const actEl = document.getElementById("stat-actuator");
+          actEl.textContent = f.ego.actuator;
+          if (f.ego.actuator.includes("STOP")) actEl.style.color = "var(--accent-red)";
+          else if (f.ego.actuator.includes("DECEL") || f.ego.actuator.includes("PREPARE")) actEl.style.color = "var(--accent-yellow)";
+          else actEl.style.color = "var(--accent-cyan)";
+        }
+
+        if (f.ego.optical_state) {
+          const optEl = document.getElementById("stat-optical");
+          optEl.textContent = f.ego.optical_state;
+          if (f.ego.optical_state.includes("RED")) optEl.style.color = "var(--accent-red)";
+          else if (f.ego.optical_state.includes("AMBER")) optEl.style.color = "var(--accent-yellow)";
+          else optEl.style.color = "var(--accent-green)";
+        }
+
+        if (egoCar.userData.billboard) {
+          const egoSpdKm = f.ego.speed * 3.6;
+          const egoState = egoSpdKm < 0.3 ? "0.0 km/h [STOPPED]" : `${egoSpdKm.toFixed(1)} km/h`;
+          const egoBorder = egoSpdKm < 0.3 ? "#ef4444" : (f.ego.actuator?.includes("DECEL") ? "#f97316" : "#00f0ff");
+          egoCar.userData.billboard.userData.update("🏎️ EGO CAV", `ZTA ACTIVE | ${egoState} | TRUST: 1.00`, "#ffffff", egoBorder);
+        }
+      }
+
+      // Update 3D Traffic Light Gantry & Stop Line
+      if (f.traffic_light && trafficLightGantry) {
+        const tl = f.traffic_light;
+        const sigEl = document.getElementById("stat-signal");
+        if (sigEl) {
+          sigEl.textContent = `${tl.state} (${tl.time_remaining.toFixed(1)}s)`;
+          if (tl.state === "RED") sigEl.style.color = "var(--accent-red)";
+          else if (tl.state === "AMBER") sigEl.style.color = "var(--accent-yellow)";
+          else sigEl.style.color = "var(--accent-green)";
+        }
+
+        const heads = [trafficLightGantry.userData.headOverhead, trafficLightGantry.userData.headCurbside];
+        heads.forEach(h => {
+          if (!h) return;
+          if (tl.state === "RED") {
+            h.userData.redMat.color.setHex(0xff0033);
+            h.userData.redMat.emissive.setHex(0xff0022);
+            h.userData.redMat.emissiveIntensity = 3.0;
+
+            h.userData.amberMat.color.setHex(0x221100);
+            h.userData.amberMat.emissive.setHex(0x000000);
+            h.userData.amberMat.emissiveIntensity = 0.0;
+
+            h.userData.greenMat.color.setHex(0x002200);
+            h.userData.greenMat.emissive.setHex(0x000000);
+            h.userData.greenMat.emissiveIntensity = 0.0;
+          } else if (tl.state === "AMBER") {
+            h.userData.redMat.color.setHex(0x220000);
+            h.userData.redMat.emissive.setHex(0x000000);
+            h.userData.redMat.emissiveIntensity = 0.0;
+
+            h.userData.amberMat.color.setHex(0xffaa00);
+            h.userData.amberMat.emissive.setHex(0xff8800);
+            h.userData.amberMat.emissiveIntensity = 2.5;
+
+            h.userData.greenMat.color.setHex(0x002200);
+            h.userData.greenMat.emissive.setHex(0x000000);
+            h.userData.greenMat.emissiveIntensity = 0.0;
+          } else { // GREEN
+            h.userData.redMat.color.setHex(0x220000);
+            h.userData.redMat.emissive.setHex(0x000000);
+            h.userData.redMat.emissiveIntensity = 0.0;
+
+            h.userData.amberMat.color.setHex(0x221100);
+            h.userData.amberMat.emissive.setHex(0x000000);
+            h.userData.amberMat.emissiveIntensity = 0.0;
+
+            h.userData.greenMat.color.setHex(0x00ff88);
+            h.userData.greenMat.emissive.setHex(0x00ff66);
+            h.userData.greenMat.emissiveIntensity = 3.0;
+          }
+        });
+
+        // Dynamic Stop Line on Asphalt
+        if (trafficLightGantry.userData.stopLineMat) {
+          trafficLightGantry.userData.stopLineMat.color.setHex(tl.state === "RED" ? 0xff0044 : (tl.state === "AMBER" ? 0xffaa00 : 0x00ff88));
+        }
+
+        // Traffic Light Billboard
+        if (tlBillboard) {
+          const col = tl.state === "RED" ? "#ff0055" : (tl.state === "AMBER" ? "#ffb703" : "#00ff88");
+          tlBillboard.userData.update("🚦 CIVIL 4-WAY JUNCTION", `SIGNAL: ${tl.state} (${tl.time_remaining.toFixed(1)}s)`, col, col);
+        }
+
+        // Live Data Flow Pipeline Banner updates
+        const phaseBadge = document.getElementById("df-phase-badge");
+        const tlcText = document.getElementById("df-tlc-text");
+        const rsuText = document.getElementById("df-rsu-text");
+        const egoText = document.getElementById("df-ego-text");
+        const camText = document.getElementById("df-cam-text");
+
+        if (tlcText) tlcText.textContent = `Phase: ${tl.state} (${tl.time_remaining.toFixed(1)}s)`;
+        if (rsuText) rsuText.textContent = `Verified ${tl.state} ✓`;
+        if (egoText) egoText.textContent = tl.state === "RED" ? "Halt Decision" : "Trust: 1.00";
+        if (camText) camText.textContent = f.ego?.optical_state || "CONFIRMED";
+
+        if (phaseBadge) {
+          phaseBadge.className = `df-phase-pill ${tl.state.toLowerCase()}`;
+          if (tl.state === "RED") {
+            phaseBadge.textContent = "TLC: RED ➔ RSU-04 VERIFIED ✓ ➔ CAV OBU [STOP DECISION]";
+          } else if (tl.state === "AMBER") {
+            phaseBadge.textContent = "TLC: AMBER ➔ RSU-04 VERIFIED ✓ ➔ CAV OBU [PREPARE STOP]";
+          } else {
+            phaseBadge.textContent = "TLC: GREEN ➔ RSU-04 VERIFIED ✓ ➔ CAV OBU [PROCEED]";
+          }
+        }
+
+        // Sync Optical Sightline Colors
+        if (opticLineMat) {
+          const colHex = tl.state === "RED" ? 0xff0055 : (tl.state === "AMBER" ? 0xffaa00 : 0x00ff88);
+          opticLineMat.color.setHex(colHex);
+          opticPhotons.forEach(p => p.mesh.material.color.setHex(colHex));
+        }
+      }
+
+      // Update NPC Traffic (all 20 vehicles)
+      const activeVehIds = new Set();
+      (f.traffic || []).forEach(v => {
+        activeVehIds.add(v.id);
+        let mesh = trafficPool.get(v.id);
+        if (!mesh) {
+          mesh = createRealisticCar(v.color || 0xf59e0b, false);
+          scene.add(mesh);
+          trafficPool.set(v.id, mesh);
+
+          // Add Dynamic V2V CAM Billboard to every vehicle in traffic
+          const bb = createBillboardSprite(`🚗 ${v.id.toUpperCase()}`, `V2V CAM: ${(v.speed * 3.6).toFixed(1)} km/h`, "#ffb703");
+          bb.position.set(0, 2.7, 0);
+          mesh.add(bb);
+          mesh.userData.billboard = bb;
+        }
+        mesh.position.set(v.x, 0, -v.y);
+        mesh.rotation.y = - (v.heading * Math.PI / 180);
+        mesh.visible = true;
+
+        if (mesh.userData.billboard) {
+          const distToEgo = Math.hypot(v.x - f.ego.x, v.y - f.ego.y);
+          // In Chase Cam, display billboards for vehicles within DSRC radio range (up to 85m)
+          // In Orbit/Overhead, display billboards for vehicles up to 130m
+          const maxDist = currentCamMode === "chase" ? 85.0 : 130.0;
+          if (distToEgo > maxDist) {
+            mesh.userData.billboard.visible = false;
+          } else {
+            mesh.userData.billboard.visible = true;
+            const spdKm = v.speed * 3.6;
+            let statusText;
+            let col;
+            let borderCol;
+
+            if (spdKm < 0.3) {
+              statusText = "0.0 km/h [STOPPED]";
+              col = "#fca5a5";
+              borderCol = "#ef4444"; // Vivid Red accent when stopped
+            } else if (v.accel < -1.8) {
+              statusText = `${spdKm.toFixed(1)} km/h [BRAKING]`;
+              col = "#fdba74";
+              borderCol = "#f97316"; // Vivid Orange when decelerating
+            } else {
+              statusText = `${spdKm.toFixed(1)} km/h`;
+              col = "#86efac";
+              borderCol = "#22c55e"; // Vivid Green when cruising
+            }
+
+            mesh.userData.billboard.userData.update(
+              `🚗 ${v.id.toUpperCase()}`,
+              `V2V CAM: ${statusText} | Trust: 1.00`,
+              col,
+              borderCol
+            );
+          }
+        }
+      });
+
+      trafficPool.forEach((mesh, vid) => {
+        if (!activeVehIds.has(vid)) mesh.visible = false;
+      });
+
+      // Update Pedestrians (up to 5 VRUs)
+      const activePedIds = new Set();
+      (f.pedestrians || []).forEach(p => {
+        activePedIds.add(p.id);
+        let mesh = pedestrianPool.get(p.id);
+        if (!mesh) {
+          mesh = createHumanoidPedestrian();
+          scene.add(mesh);
+          pedestrianPool.set(p.id, mesh);
+
+          // 3D Billboard Sprite for Pedestrian
+          const bb = createBillboardSprite(`🚶 ${p.id.toUpperCase()}`, "V2P VRU Beacon: Active Corridor", "#38bdf8");
+          bb.position.set(0, 2.5, 0);
+          mesh.add(bb);
+          mesh.userData.billboard = bb;
+        }
+        mesh.position.set(p.x, 0, -p.y);
+        mesh.rotation.y = - (p.heading * Math.PI / 180);
+        mesh.visible = true;
+      });
+
+      pedestrianPool.forEach((mesh, pid) => {
+        if (!activePedIds.has(pid)) mesh.visible = false;
+      });
+
+      // Dynamic Non-Canned V2X Packets from current frame
+      if (f.packets && f.packets.length > 0) {
+        f.packets.forEach(p => {
+          appendCommLog(p.type, p.sender, p.receiver, p.detail, p.trust < 0.5 ? "revoke" : (p.trust < 0.9 ? "flag" : "allow"));
+        });
+      } else {
+        // Continuous Live V2X Broadcast Dialogue at 10 Hz
+        if (frameIdx % 3 === 0 && f.traffic && f.traffic.length > 0) {
+          const v = f.traffic[frameIdx % f.traffic.length];
+          const spdKmh = (v.speed * 3.6).toFixed(1);
+          appendCommLog("V2V BSM", v.id, "Ego CAV", `Kinematics: ${spdKmh} km/h, Accel: ${(v.accel || 0).toFixed(2)} m/s² | Doppler Radar: VALIDATED ✓`, "allow");
+        }
+        if (frameIdx % 6 === 0 && f.traffic_light) {
+          appendCommLog("V2I SPaT", "RSU-04 (Gatekeeper)", "Ego CAV", `Phase: ${f.traffic_light.state} (${f.traffic_light.time_remaining.toFixed(1)}s) | Front Cam Optic: MATCH ✓`, "allow");
+        }
+        if (frameIdx % 8 === 0 && f.pedestrians && f.pedestrians.length > 0) {
+          const ped = f.pedestrians[frameIdx % f.pedestrians.length];
+          appendCommLog("V2P BSM", ped.id, "Ego CAV", `VRU Sidewalk Safe Corridor (${ped.speed.toFixed(1)} m/s) | RSU CPM: CONFIRMED ✓`, "allow");
+        }
+      }
+    }
+
+    function setPlaybackState(playing, notifyServer = true) {
+      isPlaying = playing;
+
+      // 1. Update bottom playback button
+      const btnPlay = document.getElementById("btn-play");
+      if (btnPlay) {
+        btnPlay.textContent = isPlaying ? "⏸️ Pause" : "▶️ Play";
+        btnPlay.style.background = isPlaying ? "" : "rgba(0, 240, 255, 0.25)";
+        btnPlay.style.borderColor = isPlaying ? "" : "var(--accent-cyan)";
+      }
+
+      // 2. Update logs header playback button
+      const btnPlayLogs = document.getElementById("btn-play-logs");
+      if (btnPlayLogs) {
+        btnPlayLogs.textContent = isPlaying ? "⏸️ Pause" : "▶️ Play";
+        btnPlayLogs.style.background = isPlaying ? "rgba(255,255,255,0.08)" : "rgba(0, 240, 255, 0.25)";
+        btnPlayLogs.style.borderColor = isPlaying ? "rgba(255,255,255,0.15)" : "var(--accent-cyan)";
+      }
+
+      // 3. Update live dot pulse
+      const liveDots = document.querySelectorAll(".live-dot-pulse");
+      liveDots.forEach(dot => {
+        if (isPlaying) {
+          dot.textContent = "● LIVE STREAM";
+          dot.classList.remove("paused-pulse");
+        } else {
+          dot.textContent = "⏸ PAUSED";
+          dot.classList.add("paused-pulse");
+        }
+      });
+
+      // 4. Update 3D HUD comm status
+      const commStatus = document.getElementById("comm-status");
+      if (commStatus) {
+        commStatus.textContent = isPlaying ? "🟢 ACTIVE DIALOGUE" : "⏸️ SIMULATION PAUSED";
+        commStatus.style.color = isPlaying ? "var(--accent-green)" : "var(--accent-yellow)";
+      }
+
+      // 5. Notify Python backend
+      if (notifyServer) {
+        safeBridgeSend({ action: isPlaying ? "resume" : "pause" });
+      }
+    }
+
+    function togglePlay() {
+      setPlaybackState(!isPlaying, true);
+    }
+
+    function onScrub(val) {
+      currentFrameIdx = parseInt(val);
+      updateSimulation(currentFrameIdx);
+    }
+
+    // Initialize at requested timestamp
+    const startFrame = Math.min(frames.length - 1, Math.max(0, Math.round(initialT * 10)));
+    currentFrameIdx = startFrame;
+    updateSimulation(startFrame);
+    setCamMode(currentCamMode);
+
+    if (currentCamMode === "orbit") {
+      const e = frames[startFrame]?.ego || { x: 2069, y: 3113, heading: 35.8 };
+      camera.position.set(e.x + 45.0, 32.0, -e.y + 45.0);
+      controls.target.set(e.x, 2.0, -e.y);
+      controls.update();
+    }
+
+    updateCamera();
+    renderer.render(scene, camera);
+
+    // --- V2X WIRELESS BEAMS & ACTIVE DIALOGUE SYSTEM ---
+    let playbackSpeed = 0.35; // Deliberate, calm, unhurried observation pace
+    function setSpeed(spd) {
+      playbackSpeed = spd;
+      document.querySelectorAll(".speed-btn").forEach(b => b.classList.remove("active"));
+      if (spd === 0.25) document.getElementById("spd-025")?.classList.add("active");
+      else if (spd === 0.5) document.getElementById("spd-05")?.classList.add("active");
+      else if (spd === 1.0) document.getElementById("spd-10")?.classList.add("active");
+    }
+
+
+    // --- CYBER-PHYSICAL ATTACK LAB & ZTA MITIGATION MATRIX ---
+    currentScenario = "normal";
+    function setScenario(scen, notifyServer = true) {
+      currentScenario = scen;
+      if (notifyServer) {
+        safeBridgeSend({ type: "scenario_change", scenario: scen });
+      }
+      document.querySelectorAll(".scen-btn").forEach(b => b.classList.remove("active"));
+      const btn = document.getElementById("scen-" + scen.replace(/_/g, "-"));
+      if (btn) btn.classList.add("active");
+
+      const leadMesh = trafficPool.get("npc_lead_01");
+      const pedMesh = pedestrianPool.get("ped_corridor_01");
+
+      const inspCard = document.getElementById("attack-inspector-card");
+      const attTitle = document.getElementById("att-title");
+      const attBadge = document.getElementById("att-badge");
+      const attVector = document.getElementById("att-vector");
+      const attTarget = document.getElementById("att-target");
+      const attCheck = document.getElementById("att-check");
+      const attAction = document.getElementById("att-action");
+
+      if (scen === "normal") {
+        if (inspCard) inspCard.style.borderLeftColor = "var(--accent-green)";
+        if (attTitle) attTitle.textContent = "🛡️ DEFENSE: NORMAL COOPERATIVE";
+        if (attBadge) { attBadge.textContent = "TRUST 1.00 ✓"; attBadge.style.color = "var(--accent-green)"; }
+        if (attVector) attVector.textContent = "None (Authentic Baseline)";
+        if (attTarget) attTarget.textContent = "Clean 4-RSU Mesh Operation";
+        if (attCheck) { attCheck.textContent = "Multi-Modal Sensor Agreement"; attCheck.style.color = "var(--accent-green)"; }
+        if (attAction) { attAction.textContent = "Nominal Cruising Policy"; attAction.style.color = "var(--accent-cyan)"; }
+
+        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "ZTA ACTIVE | TRUST: 1.00", "#00f0ff");
+        leadMesh?.userData.billboard?.userData.update("🚗 LEAD CAR (npc_01)", "V2V CAM: 46.7 km/h | Trust: 1.00", "#22c55e", "#22c55e");
+        pedMesh?.userData.billboard?.userData.update("🚶 PEDESTRIAN (ped_01)", "V2P Beacon: Sidewalk Walking", "#38bdf8");
+        rsu04Billboard.userData.update("📡 RSU-04 (WEST MASTER)", "SPaT: GREEN | 5.9 GHz DSRC", "#00ff88");
+        rsuMeshBillboard.userData.update("🌐 4-RSU EDGE MESH (BFT)", "All 4 Perimeter RSUs Healthy ✓", "#38bdf8");
+        appendCommLog("ZTA RESET", "System IDS", "All Agents", "Attack Cleared: Baseline Cooperative Driving Restored", "allow");
+
+      } else if (scen === "v2i_spoof") {
+        if (inspCard) inspCard.style.borderLeftColor = "var(--accent-red)";
+        if (attTitle) attTitle.textContent = "🚨 ATTACK 1: RSU GREEN WAVE SPOOF";
+        if (attBadge) { attBadge.textContent = "TRUST 0.20 [REVOKED]"; attBadge.style.color = "var(--accent-red)"; }
+        if (attVector) attVector.textContent = "V2I False SPaT Broadcast (Green)";
+        if (attTarget) attTarget.textContent = "RSU-04 ➔ Approaching CAVs";
+        if (attCheck) { attCheck.textContent = "Optical Cam = RED vs V2I = GREEN"; attCheck.style.color = "var(--accent-red)"; }
+        if (attAction) { attAction.textContent = "Discard Packet | Emergency STOP_LINE_HOLD"; attAction.style.color = "var(--accent-red)"; }
+
+        rsu04Billboard.userData.update("🛑 RSU-04 (SPOOFED)", "SPaT: GREEN (Optical Red Mismatch)", "#ff0055", "#ff0055");
+        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "ZTA REVOCATION: CAMERA SEES RED", "#ff0055", "#ff0055");
+        appendCommLog("ZTA REVOCATION", "Multi-Modal IDS", "Ego CAV", "DISCREPANCY: V2I SPaT Green != Optical Cam Red | Trust dropped to 0.20", "revoke");
+        appendCommLog("ACTUATOR SAFETY", "Ego Vehicle PEP", "Brake System", "Fail-Safe Activated: Full Decel to Stop Line 9767776410", "revoke");
+
+      } else if (scen === "v2v_brake") {
+        if (inspCard) inspCard.style.borderLeftColor = "var(--accent-yellow)";
+        if (attTitle) attTitle.textContent = "⚠️ ATTACK 2: SYBIL GHOST CAR BRAKE";
+        if (attBadge) { attBadge.textContent = "TRUST 0.15 [QUARANTINE]"; attBadge.style.color = "var(--accent-yellow)"; }
+        if (attVector) attVector.textContent = "V2V Forged DENM Hard-Brake (-6.5 m/s²)";
+        if (attTarget) attTarget.textContent = "Ego CAV OBU";
+        if (attCheck) { attCheck.textContent = "Doppler Shift Residual == 0.0 m/s"; attCheck.style.color = "var(--accent-yellow)"; }
+        if (attAction) { attAction.textContent = "Radar Override | Ignore Phantom Brake"; attAction.style.color = "var(--accent-yellow)"; }
+
+        leadMesh?.userData.billboard?.userData.update("⚠️ GHOST CAR (SYBIL ATTACK)", "FORGED DENM: -6.5 m/s²", "#ff0055", "#ff0055");
+        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "DOPPLER OVERRIDE: PHANTOM BRAKE", "#ffb703", "#ffb703");
+        appendCommLog("V2V SYBIL ATTACK", "Attacker OBU", "Ego CAV", "Forged DENM Hard Braking (-6.5 m/s²) Injected", "revoke");
+        appendCommLog("RADAR CROSS-CHECK", "Doppler Sensor", "Ego CAV", "VALIDATED: Zero relative decel on radar | Sybil Ghost Car Quarantined ✓", "flag");
+
+      } else if (scen === "v2p_cross") {
+        if (inspCard) inspCard.style.borderLeftColor = "var(--accent-yellow)";
+        if (attTitle) attTitle.textContent = "🚶 ATTACK 3: FALSE VRU JAYWALKING";
+        if (attBadge) { attBadge.textContent = "TRUST 0.25 [FLAGGED]"; attBadge.style.color = "var(--accent-yellow)"; }
+        if (attVector) attVector.textContent = "V2P Forged BSM Crosswalk Traverse";
+        if (attTarget) attTarget.textContent = "Ego CAV Actuator";
+        if (attCheck) { attCheck.textContent = "RSU-04 Radar Grid: Empty Crosswalk"; attCheck.style.color = "var(--accent-yellow)"; }
+        if (attAction) { attAction.textContent = "Prevent Phantom Jam | Cautious Pass"; attAction.style.color = "var(--accent-yellow)"; }
+
+        pedMesh?.userData.billboard?.userData.update("🚨 GHOST VRU BEACON", "FORGED CROSSWALK TRAVERSE", "#ff0055", "#ff0055");
+        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "V2P UNCORROBORATED: CAUTIOUS PASS", "#ffb703", "#ffb703");
+        appendCommLog("V2P SPOOF", "Forged Beacon", "Ego CAV", "Fake VRU Crosswalk Beacon Injected | RSU Grid Scans 0.0 Obstacles", "revoke");
+        appendCommLog("ZTA CORROBORATION", "RSU-04 Radar", "Ego CAV", "Phantom Pedestrian Overridden | Smooth Pass Maintained", "flag");
+
+      } else if (scen === "mesh_poison") {
+        if (inspCard) inspCard.style.borderLeftColor = "var(--accent-red)";
+        if (attTitle) attTitle.textContent = "⚡ ATTACK 4: 4-RSU MESH POISONING";
+        if (attBadge) { attBadge.textContent = "QUARANTINE 4/4"; attBadge.style.color = "var(--accent-red)"; }
+        if (attVector) attVector.textContent = "Inter-RSU CPM Sybil Preemption Flood";
+        if (attTarget) attTarget.textContent = "4-RSU Edge Mesh Ring";
+        if (attCheck) { attCheck.textContent = "BFT Consensus: Token Signature Missing"; attCheck.style.color = "var(--accent-red)"; }
+        if (attAction) { attAction.textContent = "Isolate Rogue Transmitter | Safe Cyclic Signal"; attAction.style.color = "var(--accent-red)"; }
+
+        rsuMeshBillboard.userData.update("🛑 MESH ATTACK QUARANTINED", "BFT Consensus Blocked Rogue Preemption", "#ff0055", "#ff0055");
+        rsu04Billboard.userData.update("📡 RSU-04 (DEFENDING)", "Mesh Quarantine Active", "#ffb703");
+        appendCommLog("MESH ATTACK", "Rogue Transmitter", "4-RSU Mesh", "Forged Emergency Preemption Token Injected across Inter-RSU Links", "revoke");
+        appendCommLog("BFT CONSENSUS", "4-RSU Mesh", "All Nodes", "Unanimous Consensus: Signature Invalid ➔ Rogue Token Dropped ✓", "allow");
+      }
+    }
+
+    // 16 Recyclable Laser Beams & Flying Data Packets
+    const v2xBeams = [];
+    const beamGeo = new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8);
+    const packetGeo = new THREE.SphereGeometry(0.24, 10, 8);
+
+    for (let i = 0; i < 16; i++) {
+      const bMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.0 });
+      const bMesh = new THREE.Mesh(beamGeo, bMat);
+      bMesh.visible = false;
+      scene.add(bMesh);
+
+      const pMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0 });
+      const pMesh = new THREE.Mesh(packetGeo, pMat);
+      pMesh.visible = false;
+      scene.add(pMesh);
+
+      v2xBeams.push({
+        beamMesh: bMesh, beamMat: bMat,
+        packetMesh: pMesh, packetMat: pMat,
+        active: false,
+        from: new THREE.Vector3(),
+        to: new THREE.Vector3(),
+        progress: 0,
+        life: 0,
+        maxLife: 0.85
+      });
+    }
+
+    function emitV2XBeam(fromPos, toPos, colorHex = 0x00f0ff) {
+      const b = v2xBeams.find(item => !item.active);
+      if (!b) return;
+      b.active = true;
+      b.progress = 0;
+      b.life = 0;
+      b.from.copy(fromPos);
+      b.to.copy(toPos);
+      b.beamMat.color.setHex(colorHex);
+      b.packetMat.color.setHex(colorHex);
+      b.beamMesh.visible = true;
+      b.packetMesh.visible = true;
+      b.beamMat.opacity = 0.85;
+      b.packetMat.opacity = 1.0;
+    }
+
+    function updateV2XBeams(dt) {
+      if (dt <= 0) return;
+      v2xBeams.forEach(b => {
+        if (!b.active) return;
+        b.life += dt;
+        b.progress += dt * 1.5; // Smooth unhurried packet travel
+
+        if (b.life >= b.maxLife || b.progress >= 1.0) {
+          b.active = false;
+          b.beamMesh.visible = false;
+          b.packetMesh.visible = false;
+        } else {
+          const mid = new THREE.Vector3().addVectors(b.from, b.to).multiplyScalar(0.5);
+          const dist = b.from.distanceTo(b.to);
+          b.beamMesh.position.copy(mid);
+          b.beamMesh.scale.set(1, dist, 1);
+          b.beamMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b.to, b.from).normalize());
+
+          const curPos = new THREE.Vector3().lerpVectors(b.from, b.to, b.progress);
+          b.packetMesh.position.copy(curPos);
+
+          const fade = 1.0 - (b.life / b.maxLife);
+          b.beamMat.opacity = fade * 0.85;
+          b.packetMat.opacity = fade;
+        }
+      });
+    }
+
+    // Expanding Radio Rings from RSU Dome and Ego Antenna
+    const radioRings = [];
+    for (let r = 0; r < 4; r++) {
+      const ringGeo = new THREE.RingGeometry(0.5, 0.7, 32);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.0, side: THREE.DoubleSide });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.visible = false;
+      scene.add(ringMesh);
+      radioRings.push({ mesh: ringMesh, mat: ringMat, scale: 1.0, active: false, maxScale: 38.0 });
+    }
+
+    function pulseRadioRing(centerPos, colorHex = 0x00f0ff) {
+      const r = radioRings.find(item => !item.active);
+      if (!r) return;
+      r.active = true;
+      r.scale = 1.0;
+      r.mesh.position.copy(centerPos);
+      r.mesh.position.y = 0.2;
+      r.mesh.visible = true;
+      r.mat.color.setHex(colorHex);
+      r.mat.opacity = 0.65;
+    }
+
+    function updateRadioRings(dt) {
+      if (dt <= 0) return;
+      radioRings.forEach(r => {
+        if (!r.active) return;
+        r.scale += dt * 16.0;
+        r.mesh.scale.set(r.scale, r.scale, r.scale);
+        r.mat.opacity = Math.max(0.0, 0.65 * (1.0 - r.scale / r.maxScale));
+        if (r.scale >= r.maxScale) {
+          r.active = false;
+          r.mesh.visible = false;
+        }
+      });
+    }
+
+    // Dialogue Event Sequencer & Simulation Virtual Clock
+    let lastNow = performance.now();
+    let simAccumulator = 0;
+    let simElapsedTime = 0;
+    let simVisualClock = 0;
+    let commEmitAccumulator = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(0.1, (now - lastNow) / 1000.0);
+      lastNow = now;
+
+      // The critical physics/simulation delta: STRICTLY ZERO when paused!
+      const effectiveDt = isPlaying ? (dt * playbackSpeed) : 0.0;
+      simVisualClock += effectiveDt;
+      simElapsedTime += effectiveDt;
+
+      // Controlled, unhurried simulation step advance
+      if (isPlaying && frames.length > 0) {
+        simAccumulator += effectiveDt;
+        while (simAccumulator >= 0.1) {
+          currentFrameIdx = (currentFrameIdx + 1) % frames.length;
+          updateSimulation(currentFrameIdx);
+          simAccumulator -= 0.1;
+        }
+      }
+
+      // 1. Physically spin car wheels proportional to velocity (frozen when paused!)
+      const spinDelta = effectiveDt * 14.0;
+      if (egoCar.userData.wheels) {
+        egoCar.userData.wheels.forEach(w => {
+          w.children[0].rotation.x += spinDelta;
+          w.children[1].rotation.x += spinDelta;
+        });
+      }
+      trafficPool.forEach(mesh => {
+        if (mesh.userData.wheels) {
+          mesh.userData.wheels.forEach(w => {
+            w.children[0].rotation.x += spinDelta;
+            w.children[1].rotation.x += spinDelta;
+          });
+        }
+      });
+
+      // 2. Articulate pedestrian limbs & pulse safety aura (frozen when paused!)
+      const walkCycle = Math.sin(simElapsedTime * 5.0);
+      pedestrianPool.forEach(mesh => {
+        if (mesh.userData) {
+          const { legL, legR, armL, armR, aura } = mesh.userData;
+          if (legL && legR) {
+            legL.rotation.x = walkCycle * 0.45;
+            legR.rotation.x = -walkCycle * 0.45;
+          }
+          if (armL && armR) {
+            armL.rotation.x = -walkCycle * 0.40;
+            armR.rotation.x = walkCycle * 0.40;
+          }
+          if (aura) {
+            const auraScale = 1.0 + Math.sin(simElapsedTime * 3.5) * 0.12;
+            aura.scale.set(auraScale, auraScale, 1.0);
+          }
+        }
+      });
+
+      // 3. Active Multi-Party V2X Dialogue Sequencer (accumulates only while playing!)
+      if (isPlaying) {
+        commEmitAccumulator += effectiveDt;
+        if (commEmitAccumulator >= 0.9) {
+          commEmitAccumulator = 0;
+          const egoPos = egoCar.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+
+          // Dialogue 1: Lead Car (V2V)
+          const leadMesh = trafficPool.get("npc_lead_01");
+          if (leadMesh && leadMesh.visible) {
+            const leadPos = leadMesh.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+            if ((typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2v_brake") {
+              emitV2XBeam(leadPos, egoPos, 0xff0055);
+              appendCommLog("V2V DENM", "Lead Car (npc_01)", "Ego CAV", "Decel: -6.0 m/s² | Doppler Radar: VALIDATED ✓", "flag");
+            } else {
+              emitV2XBeam(leadPos, egoPos, 0x00f0ff);
+              appendCommLog("V2V CAM", "Lead Car (npc_01)", "Ego CAV", "Speed: 12.0 m/s | Accel: -0.1 m/s² | Trust: 1.00", "allow");
+            }
+          }
+
+          // Dialogue 2: Pedestrian (V2P VRU)
+          const pedMesh = pedestrianPool.get("ped_corridor_01");
+          if (pedMesh && pedMesh.visible) {
+            const pedPos = pedMesh.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+            if ((typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2p_cross") {
+              emitV2XBeam(pedPos, egoPos, 0xffb703);
+              appendCommLog("V2P VRU", "Pedestrian (ped_01)", "Ego CAV", "Crosswalk Proximity Event | Yield Safe Margin Activated", "flag");
+            } else {
+              emitV2XBeam(pedPos, egoPos, 0x38bdf8);
+              appendCommLog("V2P BSM", "Pedestrian (ped_01)", "Ego CAV", "VRU Sidewalk Safe Corridor (1.2 m/s)", "allow");
+            }
+          }
+
+          // Dialogue 3: RSU-04 Civil Mast & Traffic Light (V2I SPaT)
+          const rsu04Pos = new THREE.Vector3(2135.0, 11.5, -3198.0);
+          if ((typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2i_spoof") {
+            emitV2XBeam(rsu04Pos, egoPos, 0xff0055);
+            pulseRadioRing(new THREE.Vector3(2135.0, 0, -3198.0), 0xff0055);
+            appendCommLog("V2I SPaT", "RSU-04 (SPOOFED)", "Ego CAV", "Phase GREEN | Camera Optic RED | ZTA DISCARD", "revoke");
+          } else {
+            emitV2XBeam(rsu04Pos, egoPos, 0x00ff88);
+            pulseRadioRing(new THREE.Vector3(2135.0, 0, -3198.0), 0x00ff88);
+          }
+
+          // Dialogue 4: RSU-01 Corridor Approach (V2I CPM Collective Perception)
+          const rsu01Pos = new THREE.Vector3(2045.0, 11.5, -3080.0);
+          emitV2XBeam(rsu01Pos, egoPos, 0x00f0ff);
+          pulseRadioRing(new THREE.Vector3(2045.0, 0, -3080.0), 0x00f0ff);
+        }
+      }
+
+      // 4. Continuously flow pulses along Physical Cable (Traffic Light Controller -> RSU-04)
+      // Frozen when paused!
+      if (typeof cablePulses !== 'undefined' && cableCurve) {
+        cablePulses.forEach(p => {
+          const tProg = ((simVisualClock * 0.6) + p.offset) % 1.0;
+          const pos = cableCurve.getPoint(tProg);
+          p.mesh.position.copy(pos);
+        });
+      }
+
+      // 5. Continuously update V2I Wireless Stream Line & Flying Packets (RSU-04 -> Ego CAV)
+      // Frozen when paused!
+      const egoRoofPos = egoCar.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+      if (typeof v2iStreamLine !== 'undefined' && v2iPackets) {
+        const v2iPos = v2iStreamLine.geometry.attributes.position;
+        v2iPos.setXYZ(0, rsu04AntennaPos.x, rsu04AntennaPos.y, rsu04AntennaPos.z);
+        v2iPos.setXYZ(1, egoRoofPos.x, egoRoofPos.y, egoRoofPos.z);
+        v2iPos.needsUpdate = true;
+        v2iStreamLine.computeLineDistances();
+
+        v2iPackets.forEach(p => {
+          const tProg = ((simVisualClock * 0.8) + p.offset) % 1.0;
+          p.mesh.position.lerpVectors(rsu04AntennaPos, egoRoofPos, tProg);
+        });
+      }
+
+      // 6. Continuously update Direct Optical Camera Sightline (Traffic Light -> Ego CAV Camera)
+      // Frozen when paused!
+      if (typeof opticSightline !== 'undefined' && opticPhotons) {
+        const distToTL = egoRoofPos.distanceTo(tlOverheadHeadPos);
+        if (distToTL < 85.0 && egoRoofPos.x < 2132.0) {
+          opticSightline.visible = true;
+          const optPos = opticSightline.geometry.attributes.position;
+          optPos.setXYZ(0, tlOverheadHeadPos.x, tlOverheadHeadPos.y, tlOverheadHeadPos.z);
+          optPos.setXYZ(1, egoRoofPos.x, egoRoofPos.y, egoRoofPos.z);
+          optPos.needsUpdate = true;
+
+          opticPhotons.forEach(p => {
+            p.mesh.visible = true;
+            const tProg = ((simVisualClock * 1.2) + p.offset) % 1.0;
+            p.mesh.position.lerpVectors(tlOverheadHeadPos, egoRoofPos, tProg);
+          });
+        } else {
+          opticSightline.visible = false;
+          opticPhotons.forEach(p => p.mesh.visible = false);
+        }
+      }
+
+      // 7. Continuously circulate packets along the 4-RSU Cooperative Edge Mesh
+      // Frozen when paused!
+      if (typeof rsuMeshPackets !== 'undefined' && typeof rsuMeshNodes !== 'undefined') {
+        const isMeshPoisoned = (typeof currentScenario !== "undefined" ? currentScenario : "normal") === "mesh_poison";
+        const meshCol = isMeshPoisoned ? 0xff0055 : 0x38bdf8;
+        if (typeof rsuMeshMat !== 'undefined') {
+          rsuMeshMat.color.setHex(meshCol);
+        }
+
+        rsuMeshPackets.forEach(p => {
+          const tProg = ((simVisualClock * 0.5) + p.offset) % 1.0;
+          const p1 = rsuMeshNodes[p.seg];
+          const p2 = rsuMeshNodes[(p.seg + 1) % 4];
+          p.mesh.position.lerpVectors(p1, p2, tProg);
+          p.mesh.material.color.setHex(meshCol);
+        });
+      }
+
+      // 8. Update beams and rings (frozen when paused!)
+      updateV2XBeams(effectiveDt);
+      updateRadioRings(effectiveDt);
+
+      // 9. Camera controls and rendering remain active for inspection during pause
+      updateCamera();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    
+    // ── DUAL TAB & LIVE DASHBOARD MANAGEMENT ──
+    activeMainTab = "split";
+    activeLogFilter = "all";
+    liveLogEntries = [];
+    logCounter = 0;
+    counts = { all: 0, allow: 0, flag: 0, revoke: 0 };
+
+    function switchMainTab(tab) {
+      activeMainTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      const btn = document.getElementById("tab-btn-" + tab);
+      if (btn) btn.classList.add("active");
+
+      const logsView = document.getElementById("logs-tab-view");
+      const canvasEl = document.getElementById("webgl-canvas");
+
+      const hudL = document.querySelector(".hud-left");
+      const hudR = document.querySelector(".hud-right");
+      const dfBanner = document.getElementById("data-flow-banner");
+
+      if (tab === "sim") {
+        document.body.classList.remove("split-mode");
+        logsView.classList.remove("active");
+        canvasEl.style.display = "block";
+        canvasEl.style.width = "100%";
+        if (hudL) hudL.style.display = "flex";
+        if (hudR) hudR.style.display = "flex";
+        if (dfBanner) dfBanner.style.display = "flex";
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      } else if (tab === "logs") {
+        document.body.classList.remove("split-mode");
+        logsView.classList.add("active");
+        if (hudL) hudL.style.display = "none";
+        if (hudR) hudR.style.display = "none";
+        if (dfBanner) dfBanner.style.display = "none";
+        renderTerminalLogs();
+      } else if (tab === "split") {
+        document.body.classList.add("split-mode");
+        logsView.classList.add("active");
+        canvasEl.style.display = "block";
+        if (hudL) hudL.style.display = "none";
+        if (hudR) hudR.style.display = "none";
+        if (dfBanner) dfBanner.style.display = "none";
+        camera.aspect = (window.innerWidth * 0.5) / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth * 0.5, window.innerHeight);
+        renderTerminalLogs();
+      }
+    }
+
+    function setLogFilter(filter) {
+      activeLogFilter = filter;
+      document.querySelectorAll(".filter-btn").forEach(b => {
+        if (!b.classList.contains("clear")) b.classList.remove("active");
+      });
+      const btn = document.getElementById("f-" + filter);
+      if (btn) btn.classList.add("active");
+      renderTerminalLogs();
+    }
+
+    function clearLiveLogs() {
+      liveLogEntries = [];
+      counts = { all: 0, allow: 0, flag: 0, revoke: 0 };
+      updateLogCounts();
+      renderTerminalLogs();
+    }
+
+    function updateLogCounts() {
+      document.getElementById("cnt-all").textContent = counts.all;
+      document.getElementById("cnt-allow").textContent = counts.allow;
+      document.getElementById("cnt-flag").textContent = counts.flag;
+      document.getElementById("cnt-revoke").textContent = counts.revoke;
+      document.getElementById("tab-log-badge").textContent = counts.all + " pkts";
+    }
+
+    function logToDashboard(type, sender, receiver, info, verdict = "allow") {
+      logCounter++;
+      counts.all++;
+      const v = verdict.toLowerCase();
+      if (v === "allow") counts.allow++;
+      else if (v === "flag") counts.flag++;
+      else if (v === "revoke") counts.revoke++;
+      updateLogCounts();
+
+      const timeStr = (typeof currentFrameIdx !== "undefined" && frames[currentFrameIdx])
+        ? frames[currentFrameIdx].t.toFixed(1) + "s"
+        : (logCounter * 0.1).toFixed(1) + "s";
+
+      const entry = {
+        id: logCounter,
+        time: timeStr,
+        type: type,
+        sender: sender,
+        receiver: receiver,
+        info: info,
+        verdict: v
+      };
+
+      liveLogEntries.unshift(entry);
+      if (liveLogEntries.length > 100) liveLogEntries.pop();
+
+      // Re-render if logs tab or split mode is active
+      if (activeMainTab === "logs" || activeMainTab === "split") {
+        renderTerminalLogs();
+      }
+    }
+
+    function renderTerminalLogs() {
+      const container = document.getElementById("dash-terminal-stream");
+      if (!container) return;
+
+      const filtered = liveLogEntries.filter(e => {
+        if (activeLogFilter === "all") return true;
+        return e.verdict === activeLogFilter;
+      });
+
+      container.innerHTML = filtered.map(e => {
+        const vUpper = e.verdict.toUpperCase();
+        const vBadgeClass = e.verdict;
+        const tier1 = e.verdict === "revoke" ? "❌ Signature/Freshness" : "✔ IEEE 1609.2 Fresh";
+        const tier2 = e.verdict === "revoke" ? "❌ Decel Mismatch" : "✔ Kinematics Valid";
+        const tier3 = e.verdict === "revoke" ? "❌ Doppler / Optic Discrepancy" : "✔ Sensor Corroborated";
+
+        return `
+          <div class="term-log-entry ${vBadgeClass}">
+            <div class="term-log-header">
+              <div class="term-meta">
+                <span class="term-time">[${e.time}]</span>
+                <span class="term-tag">${e.type}</span>
+                <span class="term-source">${e.sender} &rarr; ${e.receiver}</span>
+              </div>
+              <span class="term-verdict-badge ${vBadgeClass}">${vUpper}</span>
+            </div>
+            <div class="term-log-body">${e.info}</div>
+            <div class="term-checks-row">
+              <span class="check-item ${e.verdict === 'revoke' ? 'bad' : 'ok'}">${tier1}</span>
+              <span class="check-item ${e.verdict === 'revoke' ? 'bad' : 'ok'}">${tier2}</span>
+              <span class="check-item ${e.verdict === 'revoke' ? 'bad' : 'ok'}">${tier3}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // Live update of dashboard vehicle metrics on simulation tick
+    function updateDashboardMetrics(f) {
+      if (!f || !f.ego) return;
+      const spdKmh = (f.ego.speed * 3.6).toFixed(1);
+      const spdMs = f.ego.speed.toFixed(2);
+      const accel = (f.ego.accel || 0).toFixed(2);
+      const dist = (f.ego.dist_to_tl || 35.0).toFixed(1);
+      const actuator = f.ego.actuator || "NORMAL_CRUISE";
+
+      const spdEl = document.getElementById("dash-speed-kmh");
+      if (spdEl) spdEl.innerHTML = `${spdKmh} <span class="unit">KM/H</span>`;
+      const spdMsEl = document.getElementById("dash-speed-ms");
+      if (spdMsEl) spdMsEl.textContent = `${spdMs} m/s`;
+      const accEl = document.getElementById("dash-accel");
+      if (accEl) accEl.innerHTML = `${accel} <span class="unit">m/s²</span>`;
+      const distEl = document.getElementById("dash-stop-dist");
+      if (distEl) distEl.innerHTML = `${dist} <span class="unit">m</span>`;
+
+      // Mini Telemetry Bar updates (visible in split view)
+      const miniSpd = document.getElementById("dash-mini-spd");
+      if (miniSpd) miniSpd.textContent = `${spdKmh} km/h`;
+      const miniTrust = document.getElementById("dash-mini-trust");
+      if (miniTrust) {
+        miniTrust.textContent = f.ego.trust ? f.ego.trust.toFixed(3) : "1.000";
+        miniTrust.style.color = (f.ego.trust && f.ego.trust < 0.8) ? "var(--accent-red)" : "var(--accent-green)";
+      }
+      const miniAct = document.getElementById("dash-mini-act");
+      if (miniAct) {
+        miniAct.textContent = actuator.replace(/_/g, " ");
+        miniAct.className = (actuator === "NORMAL_CRUISE" || actuator.startsWith("MAINTAIN")) ? "dash-pill green" : "dash-pill red";
+      }
+
+      // Speed progress fill (0 to 60 km/h)
+      const fillPct = Math.min(100, Math.max(0, (spdKmh / 60) * 100));
+      const fillEl = document.getElementById("dash-spd-fill");
+      if (fillEl) fillEl.style.width = fillPct + "%";
+      const spdBarVal = document.getElementById("dash-spd-bar-val");
+      if (spdBarVal) spdBarVal.textContent = spdKmh + " km/h";
+
+      // Actuator Pill & Explainer
+      const actPill = document.getElementById("dash-actuator-pill");
+      const explText = document.getElementById("dash-explainer-text");
+      if (actPill && explText) {
+        if ((typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2i_spoof") {
+          actPill.className = "dash-pill red";
+          actPill.textContent = "STOP LINE HOLD";
+          explText.textContent = "🚨 RSU-04 Green Light Spoof Detected! Wireless SPaT claims GREEN, but front camera validates active RED lamp. Optical sensor overrides wireless claim; Full stop engaged at stop-line.";
+        } else if ((typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2v_brake") {
+          actPill.className = "dash-pill yellow";
+          actPill.textContent = "DISMISS PHANTOM BRAKE";
+          explText.textContent = "⚠️ Sybil Ghost Car injected forged hard-brake DENM (-6.5 m/s²). Millimeter-wave Doppler radar cross-check indicates lead vehicle is cruising normally. False alert dismissed, cruising maintained.";
+        } else if ((typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2p_cross") {
+          actPill.className = "dash-pill yellow";
+          actPill.textContent = "DISMISS GHOST VRU";
+          explText.textContent = "🚶 Forged Pedestrian V2P beacon received. Elevated RSU Collective Perception and camera verify crosswalk is completely clear. Phantom VRU overridden without harsh braking.";
+        } else if ((typeof currentScenario !== "undefined" ? currentScenario : "normal") === "mesh_poison") {
+          actPill.className = "dash-pill red";
+          actPill.textContent = "BFT MESH QUARANTINE";
+          explText.textContent = "⚡ Byzantine Fault Tolerance (BFT) triggered on 4-RSU Mesh. Malicious token failed signature consensus across perimeter nodes and was purged from edge ledger.";
+        } else {
+          actPill.className = "dash-pill green";
+          actPill.textContent = actuator.replace(/_/g, " ");
+          explText.textContent = "Nominal cruising policy active. Dual-channel verification confirms optical camera sees GREEN lamp matching RSU-04 wireless SPaT. Radar Doppler reports clear front path.";
+        }
+      }
+
+      // Trust Table live update
+      const tbody = document.getElementById("dash-trust-tbody");
+      if (tbody) {
+        const rsu04Trust = (typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2i_spoof" ? "0.20" : "1.00";
+        const rsu04Status = (typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2i_spoof" ? "<span style='color:var(--accent-red)'>✖ REVOKED</span>" : "<span style='color:var(--accent-green)'>✔ TRUSTED</span>";
+        const leadTrust = (typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2v_brake" ? "0.15" : "1.00";
+        const leadStatus = (typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2v_brake" ? "<span style='color:var(--accent-yellow)'>⚠ QUARANTINED</span>" : "<span style='color:var(--accent-green)'>✔ TRUSTED</span>";
+        const vruTrust = (typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2p_cross" ? "0.25" : "1.00";
+        const vruStatus = (typeof currentScenario !== "undefined" ? currentScenario : "normal") === "v2p_cross" ? "<span style='color:var(--accent-yellow)'>⚠ FLAGGED</span>" : "<span style='color:var(--accent-green)'>✔ TRUSTED</span>";
+
+        tbody.innerHTML = `
+          <tr><td><strong>Ego CAV (OBU)</strong></td><td>Host Vehicle</td><td class="trust-score-cell" style="color:var(--accent-green)">1.00</td><td><span style="color:var(--accent-green)">✔ TRUSTED</span></td></tr>
+          <tr><td><strong>RSU-04 (Gatekeeper)</strong></td><td>Infrastructure</td><td class="trust-score-cell" style="color:${rsu04Trust === '1.00' ? 'var(--accent-green)' : 'var(--accent-red)'}">${rsu04Trust}</td><td>${rsu04Status}</td></tr>
+          <tr><td><strong>RSU-01 (Thomason)</strong></td><td>Edge Tower</td><td class="trust-score-cell" style="color:var(--accent-green)">1.00</td><td><span style="color:var(--accent-green)">✔ TRUSTED</span></td></tr>
+          <tr><td><strong>Lead Car (npc_01)</strong></td><td>V2V Peer</td><td class="trust-score-cell" style="color:${leadTrust === '1.00' ? 'var(--accent-green)' : 'var(--accent-yellow)'}">${leadTrust}</td><td>${leadStatus}</td></tr>
+          <tr><td><strong>Pedestrian (ped_01)</strong></td><td>VRU Sidewalk</td><td class="trust-score-cell" style="color:${vruTrust === '1.00' ? 'var(--accent-green)' : 'var(--accent-yellow)'}">${vruTrust}</td><td>${vruStatus}</td></tr>
+        `;
+      }
+    }
+
+    // Responsive resize handler that respects split-mode
+    window.addEventListener("resize", () => {
+      const w = (activeMainTab === "split") ? (window.innerWidth * 0.5) : window.innerWidth;
+      camera.aspect = w / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, window.innerHeight);
+    });
+
+    // Spacebar toggles Play/Pause globally
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && e.target.tagName !== "INPUT") {
+        e.preventDefault();
+        togglePlay();
+      }
+    });
+
+    // Bidirectional polling: if terminal hotkeys (Spacebar or 0-4) trigger a change, sync browser instantly
+    setInterval(async () => {
+      try {
+        const url = (window.location.protocol.startsWith('http')) ? '/api/status' : 'http://localhost:8080/api/status';
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        
+        if (typeof data.is_paused === 'boolean' && data.is_paused !== !isPlaying) {
+          setPlaybackState(!data.is_paused, false);
+        }
+        if (data.scenario && data.scenario !== currentScenario) {
+          currentScenario = data.scenario;
+          document.querySelectorAll(".scen-btn").forEach(b => b.classList.remove("active"));
+          const btn = document.getElementById("scen-" + data.scenario.replace(/_/g, "-"));
+          if (btn) btn.classList.add("active");
+        }
+      } catch (e) {}
+    }, 450);
+
+    // Launch in Split View by default on startup
+    switchMainTab("split");
+  </script>
+</body>
+</html>

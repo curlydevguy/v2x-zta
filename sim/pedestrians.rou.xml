@@ -1,0 +1,14 @@
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <vType id="ped_type" vClass="pedestrian" maxSpeed="1.4" color="0.2,0.8,1.0"/>
+    <vType id="npc_passenger" vClass="passenger" accel="2.6" decel="4.5" length="4.5" maxSpeed="12.0" color="1,0.6,0"/>
+
+    <!-- Lead vehicle ahead of ego along the exact same road corridor -->
+    <vehicle id="npc_lead_01" type="npc_passenger" depart="0.0" departPos="68.0" departSpeed="12.0">
+        <route edges="1063350860#1 571994173#16 571994173#17 571994173#18"/>
+    </vehicle>
+
+    <!-- Pedestrian walking along the sidewalk of the exact same corridor -->
+    <person id="ped_corridor_01" type="ped_type" depart="0.0" departPos="54.0">
+        <walk edges="1063350860#1 571994173#16"/>
+    </person>
+</routes>
