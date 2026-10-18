@@ -604,6 +604,7 @@ def main():
         threading.Thread(target=launch_browser, args=(target_url,), daemon=True).start()
 
     # 4. Start HTTP Server
+    ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer(("0.0.0.0", port), DigitalTwinHTTPHandler)
     try:
         server.serve_forever()

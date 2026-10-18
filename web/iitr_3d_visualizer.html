@@ -1380,26 +1380,32 @@
     const roadGroup = new THREE.Group();
 
     const asphaltMat = new THREE.MeshStandardMaterial({
-      color: 0x1c212a, // Crisp Dark Asphalt Gray
+      color: 0x181c24, // Crisp Dark Asphalt Gray
       roughness: 0.88,
       metalness: 0.15,
       side: THREE.DoubleSide
     });
 
+    const medianGrassMat = new THREE.MeshStandardMaterial({
+      color: 0x14341e, // Lush University Campus Lawn
+      roughness: 0.92,
+      side: THREE.DoubleSide
+    });
+
     const curbMat = new THREE.MeshStandardMaterial({
-      color: 0xdde3ea, // Clean White Concrete Curb
-      roughness: 0.8,
+      color: 0xe2e8f0, // Clean White Concrete Curb
+      roughness: 0.6,
       side: THREE.DoubleSide
     });
 
     const sidewalkMat = new THREE.MeshStandardMaterial({
-      color: 0x141a24, // Paver Sidewalk
+      color: 0x161c28, // Paver Sidewalk
       roughness: 0.95,
       side: THREE.DoubleSide
     });
 
     const yellowCenterMat = new THREE.MeshBasicMaterial({
-      color: 0xf59e0b, // Indian/Campus Yellow Centerline
+      color: 0xf59e0b, // Campus Yellow Median Edge Lines
       side: THREE.DoubleSide
     });
 
@@ -1408,96 +1414,273 @@
       side: THREE.DoubleSide
     });
 
+    const crosswalkMat = new THREE.MeshBasicMaterial({
+      color: 0xf8fafc, // Crisp White Zebra Crosswalk Stripes
+      side: THREE.DoubleSide
+    });
+
+    // Helper: Add flat quad strip between lateral offsets wA and wB along segment p1 -> p2
+    function addStrip(verts, p1, p2, nx, nz, wA, wB, yVal) {
+      const x1A = p1[0] + nx * wA; const z1A = p1[1] + nz * wA;
+      const x1B = p1[0] + nx * wB; const z1B = p1[1] + nz * wB;
+      const x2A = p2[0] + nx * wA; const z2A = p2[1] + nz * wA;
+      const x2B = p2[0] + nx * wB; const z2B = p2[1] + nz * wB;
+      verts.push(
+        x1A, yVal, z1A,  x2A, yVal, z2A,  x1B, yVal, z1B,
+        x1B, yVal, z1B,  x2A, yVal, z2A,  x2B, yVal, z2B
+      );
+    }
+
+    // Helper: Add 3D box curb along segment p1 -> p2
+    function addBoxCurb(verts, p1, p2, nx, nz, wA, wB, yBot, yTop) {
+      const x1A = p1[0] + nx * wA; const z1A = p1[1] + nz * wA;
+      const x1B = p1[0] + nx * wB; const z1B = p1[1] + nz * wB;
+      const x2A = p2[0] + nx * wA; const z2A = p2[1] + nz * wA;
+      const x2B = p2[0] + nx * wB; const z2B = p2[1] + nz * wB;
+      verts.push(
+        x1A, yTop, z1A,  x2A, yTop, z2A,  x1B, yTop, z1B,
+        x1B, yTop, z1B,  x2A, yTop, z2A,  x2B, yTop, z2B
+      );
+      verts.push(
+        x1A, yBot, z1A,  x2A, yBot, z2A,  x1A, yTop, z1A,
+        x1A, yTop, z1A,  x2A, yBot, z2A,  x2A, yTop, z2A
+      );
+      verts.push(
+        x1B, yTop, z1B,  x2B, yTop, z2B,  x1B, yBot, z1B,
+        x1B, yBot, z1B,  x2B, yTop, z2B,  x2B, yBot, z2B
+      );
+    }
+
+    // Mathematical definition of the Demo Boulevard & Civil 4-Way Junction
+    const juncCenter = [2129.5, -3195.0]; // Center point in Three.js (X, Z)
+    const bvdDir = [0.585, -0.811];       // Unit vector along main academic corridor
+    const bvdNorm = [0.811, 0.585];       // Right-hand normal vector
+
+    const bvdAsphaltVerts = [];
+    const bvdMedianVerts = [];
+    const bvdCurbVerts = [];
+    const bvdSidewalkVerts = [];
+    const bvdYellowVerts = [];
+    const bvdWhiteVerts = [];
+    const bvdZebraVerts = [];
+
+    // 1. Build Main Academic Boulevard (4-Lane Divided, 440m corridor)
+    const bvdSteps = 44;
+    const bvdSMin = -220.0;
+    const bvdSMax = 220.0;
+    const bvdStepLen = (bvdSMax - bvdSMin) / bvdSteps;
+
+    for (let i = 0; i < bvdSteps; i++) {
+      const s1 = bvdSMin + i * bvdStepLen;
+      const s2 = s1 + bvdStepLen;
+      const p1 = [juncCenter[0] + s1 * bvdDir[0], juncCenter[1] + s1 * bvdDir[1]];
+      const p2 = [juncCenter[0] + s2 * bvdDir[0], juncCenter[1] + s2 * bvdDir[1]];
+      const nx = bvdNorm[0], nz = bvdNorm[1];
+
+      // Full 16.0m Asphalt Deck (-8.0m to +8.0m)
+      addStrip(bvdAsphaltVerts, p1, p2, nx, nz, -8.0, 8.0, 0.10);
+
+      // Curbs and Sidewalks
+      addBoxCurb(bvdCurbVerts, p1, p2, nx, nz, 8.0, 8.45, 0.10, 0.22);
+      addBoxCurb(bvdCurbVerts, p1, p2, nx, nz, -8.45, -8.0, 0.10, 0.22);
+      addStrip(bvdSidewalkVerts, p1, p2, nx, nz, 8.45, 12.0, 0.16);
+      addStrip(bvdSidewalkVerts, p1, p2, nx, nz, -12.0, -8.45, 0.16);
+
+      // Solid Outer Shoulder White Lines (+/- 7.6m)
+      addStrip(bvdWhiteVerts, p1, p2, nx, nz, -7.65, -7.45, 0.12);
+      addStrip(bvdWhiteVerts, p1, p2, nx, nz, 7.45, 7.65, 0.12);
+
+      // Dashed White Lane Lines at -4.0m (Lane 1/2) and +4.0m (Lane 3/4)
+      const isDash = (Math.abs(s1) % 8.0) < 4.2;
+      if (isDash && (s1 < -16.0 || s1 > 16.0)) {
+        addStrip(bvdWhiteVerts, p1, p2, nx, nz, -4.10, -3.90, 0.12);
+        addStrip(bvdWhiteVerts, p1, p2, nx, nz, 3.90, 4.10, 0.12);
+      }
+
+      // Raised Center Green Median (-0.45m to +0.45m), open at junction (-14m to +14m)
+      if (s1 < -14.0 || s1 > 14.0) {
+        addBoxCurb(bvdCurbVerts, p1, p2, nx, nz, -0.45, 0.45, 0.10, 0.24);
+        addStrip(bvdMedianVerts, p1, p2, nx, nz, -0.38, 0.38, 0.25);
+        addStrip(bvdYellowVerts, p1, p2, nx, nz, -0.60, -0.45, 0.12);
+        addStrip(bvdYellowVerts, p1, p2, nx, nz, 0.45, 0.60, 0.12);
+      }
+    }
+
+    // 2. Build Crossing Campus Avenue (4-Lane Divided, 260m corridor)
+    const crossSteps = 26;
+    const crossQMin = -130.0;
+    const crossQMax = 130.0;
+    const crossStepLen = (crossQMax - crossQMin) / crossSteps;
+
+    for (let i = 0; i < crossSteps; i++) {
+      const q1 = crossQMin + i * crossStepLen;
+      const q2 = q1 + crossStepLen;
+      const p1 = [juncCenter[0] + q1 * bvdNorm[0], juncCenter[1] + q1 * bvdNorm[1]];
+      const p2 = [juncCenter[0] + q2 * bvdNorm[0], juncCenter[1] + q2 * bvdNorm[1]];
+      const nx = -bvdDir[0], nz = -bvdDir[1];
+
+      // Full 16.0m Asphalt Deck
+      addStrip(bvdAsphaltVerts, p1, p2, nx, nz, -8.0, 8.0, 0.10);
+
+      // Curbs and Sidewalks (outside the intersection box |q| > 10m)
+      if (q1 < -10.0 || q1 > 10.0) {
+        addBoxCurb(bvdCurbVerts, p1, p2, nx, nz, 8.0, 8.45, 0.10, 0.22);
+        addBoxCurb(bvdCurbVerts, p1, p2, nx, nz, -8.45, -8.0, 0.10, 0.22);
+        addStrip(bvdSidewalkVerts, p1, p2, nx, nz, 8.45, 12.0, 0.16);
+        addStrip(bvdSidewalkVerts, p1, p2, nx, nz, -12.0, -8.45, 0.16);
+        addStrip(bvdWhiteVerts, p1, p2, nx, nz, -7.65, -7.45, 0.12);
+        addStrip(bvdWhiteVerts, p1, p2, nx, nz, 7.45, 7.65, 0.12);
+
+        const isDash = (Math.abs(q1) % 8.0) < 4.2;
+        if (isDash && (q1 < -16.0 || q1 > 16.0)) {
+          addStrip(bvdWhiteVerts, p1, p2, nx, nz, -4.10, -3.90, 0.12);
+          addStrip(bvdWhiteVerts, p1, p2, nx, nz, 3.90, 4.10, 0.12);
+        }
+      }
+
+      // Raised Center Green Median on Cross Avenue
+      if (q1 < -14.0 || q1 > 14.0) {
+        addBoxCurb(bvdCurbVerts, p1, p2, nx, nz, -0.45, 0.45, 0.10, 0.24);
+        addStrip(bvdMedianVerts, p1, p2, nx, nz, -0.38, 0.38, 0.25);
+        addStrip(bvdYellowVerts, p1, p2, nx, nz, -0.60, -0.45, 0.12);
+        addStrip(bvdYellowVerts, p1, p2, nx, nz, 0.45, 0.60, 0.12);
+      }
+    }
+
+    // 3. Crisp Zebra Crosswalks & Stop Bars at all 4 Approaches
+    function addZebraCrosswalk(sDist, isCrossAvenue = false) {
+      const uX = isCrossAvenue ? bvdNorm[0] : bvdDir[0];
+      const uZ = isCrossAvenue ? bvdNorm[1] : bvdDir[1];
+      const nX = isCrossAvenue ? -bvdDir[0] : bvdNorm[0];
+      const nZ = isCrossAvenue ? -bvdDir[1] : bvdNorm[1];
+
+      const cpX = juncCenter[0] + sDist * uX;
+      const cpZ = juncCenter[1] + sDist * uZ;
+
+      for (let z = -7.0; z <= 7.0; z += 1.4) {
+        const p1 = [cpX - 1.2 * uX + z * nX, cpZ - 1.2 * uZ + z * nZ];
+        const p2 = [cpX + 1.2 * uX + z * nX, cpZ + 1.2 * uZ + z * nZ];
+        addStrip(bvdZebraVerts, p1, p2, nX, nZ, -0.35, 0.35, 0.13);
+      }
+
+      const sbSign = sDist < 0 ? -1 : 1;
+      const sbDist = sDist + sbSign * 3.2;
+      const sbX = juncCenter[0] + sbDist * uX;
+      const sbZ = juncCenter[1] + sbDist * uZ;
+      const pSb1 = [sbX - 0.35 * uX, sbZ - 0.35 * uZ];
+      const pSb2 = [sbX + 0.35 * uX, sbZ + 0.35 * uZ];
+      addStrip(bvdWhiteVerts, pSb1, pSb2, nX, nZ, -7.5, -0.6, 0.13);
+    }
+
+    addZebraCrosswalk(-14.0, false); // Main Boulevard SW Approach (Ego CAV Approach)
+    addZebraCrosswalk(14.0, false);  // Main Boulevard NE Approach
+    addZebraCrosswalk(-14.0, true);  // Cross Avenue SE Approach
+    addZebraCrosswalk(14.0, true);   // Cross Avenue NW Approach
+
+    // 4. Campus Trees & Street Lamps along Boulevard Sidewalks
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.9 });
+    const treeFoliageMat = new THREE.MeshStandardMaterial({ color: 0x1b4d2e, roughness: 0.8 });
+    const lampSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
+    const lampGlowMat = new THREE.MeshStandardMaterial({ color: 0xffedd5, emissive: 0xfde047, emissiveIntensity: 1.8 });
+
+    function placeTree(x, z) {
+      const tg = new THREE.Group();
+      tg.position.set(x, 0, z);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.30, 3.2, 8), treeTrunkMat);
+      trunk.position.y = 1.6;
+      tg.add(trunk);
+      const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2, 1), treeFoliageMat);
+      foliage.position.y = 4.2;
+      tg.add(foliage);
+      roadGroup.add(tg);
+    }
+
+    function placeLamp(x, z) {
+      const lg = new THREE.Group();
+      lg.position.set(x, 0, z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.2, 8), lampSteelMat);
+      pole.position.y = 2.6;
+      lg.add(pole);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), lampGlowMat);
+      head.position.y = 5.2;
+      lg.add(head);
+      roadGroup.add(lg);
+    }
+
+    for (let s = -195.0; s <= 195.0; s += 22.0) {
+      if (Math.abs(s) < 22.0) continue;
+      [-10.2, 10.2].forEach(w => {
+        const tx = juncCenter[0] + s * bvdDir[0] + w * bvdNorm[0];
+        const tz = juncCenter[1] + s * bvdDir[1] + w * bvdNorm[1];
+        placeTree(tx, tz);
+      });
+    }
+
+    for (let s = -180.0; s <= 180.0; s += 28.0) {
+      if (Math.abs(s) < 20.0) continue;
+      [-9.4, 9.4].forEach(w => {
+        const lx = juncCenter[0] + s * bvdDir[0] + w * bvdNorm[0];
+        const lz = juncCenter[1] + s * bvdDir[1] + w * bvdNorm[1];
+        placeLamp(lx, lz);
+      });
+    }
+
+    // 5. Clean Secondary Background Campus Roads
+    const secRoadMat = new THREE.MeshStandardMaterial({
+      color: 0x141822,
+      roughness: 0.95,
+      side: THREE.DoubleSide
+    });
+    const secRoadVerts = [];
+
     assets.roads.forEach(r => {
       if (!r.points || r.points.length < 2) return;
       const pts = r.points;
-      const roadW = 16.0; // Proper 4-lane divided campus boulevard
-      const halfW = roadW / 2.0; // 8.0m
-      const curbW = 0.45;
-      const sidewalkW = 3.2;
-      const centerW = 0.5; // Double-yellow / median divider
-      const laneLineW = 0.18; // White lane divider lines
-      const edgeLineW = 0.20; // Outer white shoulder edge lines
-
-      const asphaltVerts = [];
-      const curbVerts = [];
-      const sidewalkVerts = [];
-      const centerVerts = [];
-      const laneLineVerts = [];
-
-      // Helper to add a flat quadrilateral strip between lateral offset wA and wB along segment p1->p2
-      function addStrip(verts, p1, p2, nx, nz, wA, wB, yVal) {
-        const x1A = p1[0] + nx * wA; const z1A = -p1[1] + nz * wA;
-        const x1B = p1[0] + nx * wB; const z1B = -p1[1] + nz * wB;
-        const x2A = p2[0] + nx * wA; const z2A = -p2[1] + nz * wA;
-        const x2B = p2[0] + nx * wB; const z2B = -p2[1] + nz * wB;
-        verts.push(
-          x1A, yVal, z1A,  x2A, yVal, z2A,  x1B, yVal, z1B,
-          x1B, yVal, z1B,  x2A, yVal, z2A,  x2B, yVal, z2B
-        );
-      }
-
       for (let i = 0; i < pts.length - 1; i++) {
-        const p1 = pts[i];
-        const p2 = pts[i + 1];
+        const p1 = [pts[i][0], -pts[i][1]];
+        const p2 = [pts[i + 1][0], -pts[i + 1][1]];
 
-        // 2D vector in XZ plane
+        const mx = (p1[0] + p2[0]) * 0.5 - juncCenter[0];
+        const mz = (p1[1] + p2[1]) * 0.5 - juncCenter[1];
+        const latDist = Math.abs(mx * bvdNorm[0] + mz * bvdNorm[1]);
+        const longDist = Math.abs(mx * bvdDir[0] + mz * bvdDir[1]);
+
+        if (latDist < 18.0 && longDist < 200.0) continue;
+        const crossLatDist = Math.abs(mx * bvdDir[0] + mz * bvdDir[1]);
+        const crossLongDist = Math.abs(mx * bvdNorm[0] + mz * bvdNorm[1]);
+        if (crossLatDist < 18.0 && crossLongDist < 120.0) continue;
+
         const dx = p2[0] - p1[0];
-        const dz = - (p2[1] - p1[1]);
+        const dz = p2[1] - p1[1];
         const len = Math.hypot(dx, dz) || 1e-4;
         const nx = -dz / len;
         const nz = dx / len;
-
-        // 1. Full 16.0m Asphalt Deck (y = 0.12)
-        addStrip(asphaltVerts, p1, p2, nx, nz, -halfW, halfW, 0.12);
-
-        // 2. Concrete Curbs (y = 0.16)
-        addStrip(curbVerts, p1, p2, nx, nz, halfW, halfW + curbW, 0.16);
-        addStrip(curbVerts, p1, p2, nx, nz, -halfW - curbW, -halfW, 0.16);
-
-        // 3. Wide Campus Sidewalks (y = 0.13)
-        addStrip(sidewalkVerts, p1, p2, nx, nz, halfW + curbW, halfW + curbW + sidewalkW, 0.13);
-        addStrip(sidewalkVerts, p1, p2, nx, nz, -halfW - curbW - sidewalkW, -halfW - curbW, 0.13);
-
-        // 4. Center Double-Yellow Median Divider (y = 0.15)
-        addStrip(centerVerts, p1, p2, nx, nz, -centerW / 2, centerW / 2, 0.15);
-
-        // 5. White Dashed Lane Dividers (separating Lane 1 & 2 at -4.0m, and Lane 3 & 4 at +4.0m)
-        addStrip(laneLineVerts, p1, p2, nx, nz, -4.0 - laneLineW / 2, -4.0 + laneLineW / 2, 0.15);
-        addStrip(laneLineVerts, p1, p2, nx, nz, 4.0 - laneLineW / 2, 4.0 + laneLineW / 2, 0.15);
-
-        // 6. Solid Outer Shoulder White Lines (at +/- 7.5m)
-        addStrip(laneLineVerts, p1, p2, nx, nz, -halfW + 0.35, -halfW + 0.35 + edgeLineW, 0.15);
-        addStrip(laneLineVerts, p1, p2, nx, nz, halfW - 0.35 - edgeLineW, halfW - 0.35, 0.15);
-      }
-
-      if (asphaltVerts.length > 0) {
-        const ag = new THREE.BufferGeometry();
-        ag.setAttribute("position", new THREE.Float32BufferAttribute(asphaltVerts, 3));
-        ag.computeVertexNormals();
-        roadGroup.add(new THREE.Mesh(ag, asphaltMat));
-
-        const cg = new THREE.BufferGeometry();
-        cg.setAttribute("position", new THREE.Float32BufferAttribute(curbVerts, 3));
-        cg.computeVertexNormals();
-        roadGroup.add(new THREE.Mesh(cg, curbMat));
-
-        const swg = new THREE.BufferGeometry();
-        swg.setAttribute("position", new THREE.Float32BufferAttribute(sidewalkVerts, 3));
-        swg.computeVertexNormals();
-        roadGroup.add(new THREE.Mesh(swg, sidewalkMat));
-
-        const cng = new THREE.BufferGeometry();
-        cng.setAttribute("position", new THREE.Float32BufferAttribute(centerVerts, 3));
-        cng.computeVertexNormals();
-        roadGroup.add(new THREE.Mesh(cng, yellowCenterMat));
-
-        const llg = new THREE.BufferGeometry();
-        llg.setAttribute("position", new THREE.Float32BufferAttribute(laneLineVerts, 3));
-        llg.computeVertexNormals();
-        roadGroup.add(new THREE.Mesh(llg, whiteLaneMat));
+        addStrip(secRoadVerts, p1, p2, nx, nz, -1.8, 1.8, 0.06);
       }
     });
+
+    function createBufferMesh(verts, mat) {
+      if (verts.length === 0) return null;
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+      bg.computeVertexNormals();
+      return new THREE.Mesh(bg, mat);
+    }
+
+    [
+      [bvdAsphaltVerts, asphaltMat],
+      [bvdMedianVerts, medianGrassMat],
+      [bvdCurbVerts, curbMat],
+      [bvdSidewalkVerts, sidewalkMat],
+      [bvdYellowVerts, yellowCenterMat],
+      [bvdWhiteVerts, whiteLaneMat],
+      [bvdZebraVerts, crosswalkMat],
+      [secRoadVerts, secRoadMat]
+    ].forEach(([verts, mat]) => {
+      const m = createBufferMesh(verts, mat);
+      if (m) roadGroup.add(m);
+    });
+
     scene.add(roadGroup);
 
     // --- 5. 3D EXTRUDED BUILDINGS WITH FACADES ---
@@ -1603,31 +1786,29 @@
       const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.85 });
       const housingMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
 
-      // 1. Vertical Steel Post
+      // 1. Vertical Steel Post on Curbside Sidewalk
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 7.8, 12), steelMat);
       post.position.set(0, 3.9, 0);
       g.add(post);
 
-      // 2. Horizontal Cantilever Arm spanning across the 2-lane approach
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.20, 9.5, 10), steelMat);
-      arm.rotation.z = Math.PI / 2;
-      arm.position.set(-4.2, 7.2, 0);
+      // 2. Horizontal Cantilever Arm spanning across the 2 forward lanes (from curb x=0 to x=8.2m)
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.20, 8.5, 10), steelMat);
+      arm.rotation.z = -Math.PI / 2;
+      arm.position.set(4.25, 7.2, 0);
       g.add(arm);
 
       // 3. Diagonal Support Strut
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.0, 8), steelMat);
-      strut.rotation.z = Math.PI / 4;
-      strut.position.set(-1.2, 6.0, 0);
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.8, 8), steelMat);
+      strut.rotation.z = -Math.PI / 4;
+      strut.position.set(1.1, 6.0, 0);
       g.add(strut);
 
       // Helper function to build a 3-aspect signal head
       function createSignalHead() {
         const hg = new THREE.Group();
-        // Housing Box
         const box = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.85, 0.45), housingMat);
         hg.add(box);
 
-        // Visors / Hoods
         const visorMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.8 });
         [0.55, 0, -0.55].forEach(vy => {
           const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.30, 8, 1, true, 0, Math.PI), visorMat);
@@ -1637,7 +1818,6 @@
           hg.add(visor);
         });
 
-        // 3 Glowing Bulbs: Red, Amber, Green
         const bulbGeo = new THREE.SphereGeometry(0.19, 16, 12);
         const redMat = new THREE.MeshStandardMaterial({ color: 0xff0033, emissive: 0xff0022, emissiveIntensity: 2.8 });
         const amberMat = new THREE.MeshStandardMaterial({ color: 0x221100, emissive: 0x000000, emissiveIntensity: 0.0 });
@@ -1655,27 +1835,32 @@
         return hg;
       }
 
-      // Overhead Signal Head (Center Lane POV)
+      // Overhead Signal Head: Hanging directly above Lane 1 (Forward Fast Lane at x = 6.3m)
       const headOverhead = createSignalHead();
-      headOverhead.position.set(-4.5, 6.2, 0);
-      headOverhead.rotation.y = -Math.PI / 3.4;
+      headOverhead.position.set(6.3, 6.2, 0);
+      headOverhead.rotation.y = Math.PI;
       g.add(headOverhead);
 
-      // Curbside Signal Head (Eye-level POV)
+      // Lane 2 Signal Head: Hanging above Lane 2 (Forward Cruiser at x = 2.7m)
+      const headLane2 = createSignalHead();
+      headLane2.position.set(2.7, 6.2, 0);
+      headLane2.rotation.y = Math.PI;
+      g.add(headLane2);
+
+      // Curbside Signal Head (Eye-level POV at curb x = 0.5m)
       const headCurbside = createSignalHead();
-      headCurbside.position.set(0.6, 3.2, 0);
-      headCurbside.rotation.y = -Math.PI / 3.4;
+      headCurbside.position.set(0.5, 3.2, 0);
+      headCurbside.rotation.y = Math.PI;
       g.add(headCurbside);
 
-      // 3D Glowing Stop Line Bar on Asphalt
-      const stopLineGeo = new THREE.BoxGeometry(8.5, 0.08, 0.65);
+      // 3D Glowing Stop Line Bar on Asphalt across both forward lanes (x = 0.4m to x = 8.0m)
+      const stopLineGeo = new THREE.BoxGeometry(7.6, 0.06, 0.65);
       const stopLineMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
       const stopLine = new THREE.Mesh(stopLineGeo, stopLineMat);
-      stopLine.position.set(-3.5, 0.14, -4.5);
-      stopLine.rotation.y = -Math.PI / 3.4;
+      stopLine.position.set(4.2, 0.14, 0);
       g.add(stopLine);
 
-      g.userData = { headOverhead, headCurbside, stopLine, stopLineMat };
+      g.userData = { headOverhead, headLane2, headCurbside, stopLine, stopLineMat };
       return g;
     }
 
@@ -1689,7 +1874,10 @@
 
     // Place Traffic Light Gantry at 4-Way Junction 9767776410
     const trafficLightGantry = createTrafficLightGantry();
-    trafficLightGantry.position.set(2129.5, 0, -3195.0);
+    const gantryX = juncCenter[0] - 17.5 * bvdDir[0] - 8.45 * bvdNorm[0];
+    const gantryZ = juncCenter[1] - 17.5 * bvdDir[1] - 8.45 * bvdNorm[1];
+    trafficLightGantry.position.set(gantryX, 0, gantryZ);
+    trafficLightGantry.rotation.y = - (35.8 * Math.PI / 180);
     scene.add(trafficLightGantry);
 
     // --- 6.5 DYNAMIC 3D BILLBOARD SPRITE GENERATOR ---
@@ -1740,26 +1928,30 @@
       return sprite;
     }
 
-    // Billboards for all 4 RSUs forming the Square Perimeter Mesh
+    // Billboards for RSUs (Contextual visibility only)
     const rsu04Billboard = createBillboardSprite("📡 RSU-04 (WEST MASTER)", "SPaT: GREEN | 5.9 GHz DSRC", "#00ff88");
     rsu04Billboard.position.set(2135.0, 14.5, -3198.0);
+    rsu04Billboard.visible = false; // Shown strictly during V2I spoof scenario
     scene.add(rsu04Billboard);
 
     const rsu01Billboard = createBillboardSprite("📡 RSU-01 (SOUTH CORRIDOR)", "CPM: MULTI-AGENT RADAR", "#00f0ff");
     rsu01Billboard.position.set(2045.0, 14.5, -3080.0);
+    rsu01Billboard.visible = false;
     scene.add(rsu01Billboard);
 
     const rsu02Billboard = createBillboardSprite("📡 RSU-02 (EAST CORRIDOR)", "CPM: MESH GATEKEEPER", "#38bdf8");
     rsu02Billboard.position.set(2210.0, 14.5, -3160.0);
+    rsu02Billboard.visible = false;
     scene.add(rsu02Billboard);
 
     const rsu03Billboard = createBillboardSprite("📡 RSU-03 (NORTH ACADEMIC)", "CPM: RADAR PERCEPTION", "#38bdf8");
     rsu03Billboard.position.set(2160.0, 14.5, -3270.0);
+    rsu03Billboard.visible = false;
     scene.add(rsu03Billboard);
 
-    const tlBillboard = createBillboardSprite("🚦 CIVIL 4-WAY JUNCTION", "SIGNAL: GREEN (9.0s) | VERIFIED ✓", "#00ff88");
+    const tlBillboard = createBillboardSprite("🚦 CIVIL 4-WAY JUNCTION", "SIGNAL: GREEN | VERIFIED ✓", "#00ff88");
     tlBillboard.position.set(2129.5, 9.4, -3195.0);
-    scene.add(tlBillboard);
+    tlBillboard.visible = false; // Hidden to eliminate middle-of-junction clutter
 
     // --- 4-RSU COOPERATIVE EDGE MESH NETWORK LINKS ---
     const rsuMeshNodes = [
@@ -1806,13 +1998,17 @@
       "#38bdf8"
     );
     rsuMeshBillboard.position.set(2137.5, 17.5, -3177.0);
-    scene.add(rsuMeshBillboard);
+    rsuMeshBillboard.visible = false; // Hidden to eliminate floating clutter
 
     // --- 6.6 3D VISUAL DATA FLOW PIPELINE (TRAFFIC LIGHT -> RSU -> EGO CAR) ---
     const tlcBasePos = new THREE.Vector3(2129.5, 1.2, -3195.0);
     const rsu04CabinetPos = new THREE.Vector3(2135.0, 1.5, -3198.0);
     const rsu04AntennaPos = new THREE.Vector3(2135.0, 11.5, -3198.0);
-    const tlOverheadHeadPos = new THREE.Vector3(2125.0, 6.2, -3195.0);
+    const tlOverheadHeadPos = new THREE.Vector3(
+      juncCenter[0] - 17.5 * bvdDir[0] - 2.15 * bvdNorm[0],
+      6.2,
+      juncCenter[1] - 17.5 * bvdDir[1] - 2.15 * bvdNorm[1]
+    );
 
     // 1. Physical Conduit Pipe & Curve between Traffic Light Controller and RSU-04
     const cableMid = new THREE.Vector3().addVectors(tlcBasePos, rsu04CabinetPos).multiplyScalar(0.5);
@@ -1846,7 +2042,7 @@
       "#ffb703"
     );
     cableBillboard.position.set(cableMid.x, 2.7, cableMid.z);
-    scene.add(cableBillboard);
+    cableBillboard.visible = false; // Hidden to eliminate roadway clutter
 
     // 2. High-Visibility Wireless V2I Beam from RSU-04 Antenna to Ego CAV
     const v2iLineGeo = new THREE.BufferGeometry().setFromPoints([
@@ -2344,19 +2540,24 @@
       updateDashboardMetrics(f);
 
       // --- 1. COMPUTE EGO KINEMATICS & 4-LANE POSITIONING ---
-      let egoRad = (f.ego ? f.ego.heading : 35.8) * Math.PI / 180;
-      let egoRx = Math.cos(egoRad);
-      let egoRz = Math.sin(egoRad);
-      const egoLaneOffset = -2.0; // Lane 1 inner forward lane
+      let sEgo = -150.0 + (f.t * 8.2);
+      if (f.ego) {
+        const dx = f.ego.x - juncCenter[0];
+        const dz = -f.ego.y - juncCenter[1];
+        const projS = dx * bvdDir[0] + dz * bvdDir[1];
+        if (!isNaN(projS)) sEgo = projS;
+      }
 
-      let egoX = (f.ego ? f.ego.x : 2033.97) + egoRx * egoLaneOffset;
-      let egoZ = (f.ego ? -f.ego.y : -3064.28) + egoRz * egoLaneOffset;
-      let egoHeading = f.ego ? f.ego.heading : 35.8;
-      let egoSpeedVal = f.ego ? f.ego.speed : 0.0;
+      const egoLaneOffset = -2.2; // Lane 1: Inner Forward Fast Lane
+      let egoX = juncCenter[0] + sEgo * bvdDir[0] + egoLaneOffset * bvdNorm[0];
+      let egoZ = juncCenter[1] + sEgo * bvdDir[1] + egoLaneOffset * bvdNorm[1];
+      let egoHeading = 35.8;
+      let egoRad = egoHeading * Math.PI / 180;
+      let egoSpeedVal = f.ego ? f.ego.speed : 13.3;
       let egoActuator = (f.ego && f.ego.actuator) ? f.ego.actuator : "NORMAL_CRUISE";
       let egoOptical = (f.ego && f.ego.optical_state) ? f.ego.optical_state : "GREEN_PROCEED";
 
-      // --- 2. UPDATE NPC TRAFFIC (ALL 20 VEHICLES WITH 4-LANE SPACING) ---
+      // --- 2. UPDATE NPC TRAFFIC (REALISTIC MULTI-LANE FREE-FLOW SPACING) ---
       const activeVehIds = new Set();
       (f.traffic || []).forEach(v => {
         activeVehIds.add(v.id);
@@ -2368,33 +2569,97 @@
 
           const bb = createBillboardSprite(`🚗 ${v.id.toUpperCase()}`, `V2V CAM: ${(v.speed * 3.6).toFixed(1)} km/h`, "#ffb703");
           bb.position.set(0, 2.7, 0);
+          bb.visible = false; // Hidden by default! Zero billboard clutter!
           mesh.add(bb);
           mesh.userData.billboard = bb;
         }
 
-        const vRad = v.heading * Math.PI / 180;
-        const vRx = Math.cos(vRad);
-        const vRz = Math.sin(vRad);
-        const vOffset = getVehicleLaneOffset(v.id);
+        let vPosX, vPosZ, vHeading, vSpeed = v.speed, vAccel = v.accel || 0.0;
 
-        let vPosX = v.x + vRx * vOffset;
-        let vPosZ = -v.y + vRz * vOffset;
-        let vSpeed = v.speed;
-        let vAccel = v.accel || 0.0;
+        // Structured multi-lane highway assignment
+        if (v.id === "npc_lead_01") {
+          // Lane 1 Ahead of Ego (Leading Vehicle)
+          const sLead = sEgo + 26.0;
+          vPosX = juncCenter[0] + sLead * bvdDir[0] - 2.2 * bvdNorm[0];
+          vPosZ = juncCenter[1] + sLead * bvdDir[1] - 2.2 * bvdNorm[1];
+          vHeading = 35.8;
 
-        // SCENARIO 2 (v2v_brake): Lead car performs emergency braking down to complete stop!
-        if (currentScenario === "v2v_brake" && v.id === "npc_lead_01") {
-          vSpeed = 0.0;
-          vAccel = -6.5;
-          const curDist = Math.hypot(vPosX - egoX, vPosZ - egoZ);
-          if (curDist > 18.0) {
-            vPosX = egoX + Math.sin(egoRad) * 16.0;
-            vPosZ = egoZ - Math.cos(egoRad) * 16.0;
+          if (currentScenario === "v2v_brake") {
+            vSpeed = 0.0;
+            vAccel = -6.5;
+            const leadStopS = -52.0;
+            if (sLead > leadStopS) {
+              vPosX = juncCenter[0] + leadStopS * bvdDir[0] - 2.2 * bvdNorm[0];
+              vPosZ = juncCenter[1] + leadStopS * bvdDir[1] - 2.2 * bvdNorm[1];
+            }
           }
+        } else if (v.id === "npc_lead_02") {
+          // Lane 2 Cruiser (Outer forward lane, staggered 16m ahead)
+          const sL2 = sEgo + 16.0;
+          vPosX = juncCenter[0] + sL2 * bvdDir[0] - 5.8 * bvdNorm[0];
+          vPosZ = juncCenter[1] + sL2 * bvdDir[1] - 5.8 * bvdNorm[1];
+          vHeading = 35.8;
+          vSpeed = 13.3;
+        } else if (v.id === "npc_follow_01") {
+          // Lane 1 Follower (Trailing 24m behind Ego)
+          const sF1 = sEgo - 24.0;
+          vPosX = juncCenter[0] + sF1 * bvdDir[0] - 2.2 * bvdNorm[0];
+          vPosZ = juncCenter[1] + sF1 * bvdDir[1] - 2.2 * bvdNorm[1];
+          vHeading = 35.8;
+          vSpeed = 13.3;
+        } else if (v.id === "npc_follow_02") {
+          // Lane 2 Follower (Trailing 32m behind Ego in outer lane)
+          const sF2 = sEgo - 32.0;
+          vPosX = juncCenter[0] + sF2 * bvdDir[0] - 5.8 * bvdNorm[0];
+          vPosZ = juncCenter[1] + sF2 * bvdDir[1] - 5.8 * bvdNorm[1];
+          vHeading = 35.8;
+          vSpeed = 13.0;
+        } else if (v.id === "npc_fleet_01") {
+          const sFl1 = sEgo + 52.0;
+          vPosX = juncCenter[0] + sFl1 * bvdDir[0] - 5.8 * bvdNorm[0];
+          vPosZ = juncCenter[1] + sFl1 * bvdDir[1] - 5.8 * bvdNorm[1];
+          vHeading = 35.8;
+        } else if (v.id === "npc_fleet_02") {
+          const sFl2 = sEgo + 88.0;
+          vPosX = juncCenter[0] + sFl2 * bvdDir[0] - 5.8 * bvdNorm[0];
+          vPosZ = juncCenter[1] + sFl2 * bvdDir[1] - 5.8 * bvdNorm[1];
+          vHeading = 35.8;
+        } else if (v.id.startsWith("npc_oncoming")) {
+          // Oncoming Traffic along Lanes 3 & 4 across median
+          const oncIdx = parseInt(v.id.replace(/\D/g, "") || "1", 10);
+          const oncLaneW = (oncIdx % 2 === 1) ? 2.2 : 5.8;
+          const oncS = ((180.0 - (f.t * 12.0 + oncIdx * 45.0)) % 360.0) - 180.0;
+          vPosX = juncCenter[0] + oncS * bvdDir[0] + oncLaneW * bvdNorm[0];
+          vPosZ = juncCenter[1] + oncS * bvdDir[1] + oncLaneW * bvdNorm[1];
+          vHeading = 215.8; // Opposite heading!
+          vSpeed = 12.5;
+        } else if (v.id.startsWith("npc_cross")) {
+          // Cross-Traffic along Crossing Avenue
+          const crIdx = parseInt(v.id.replace(/\D/g, "") || "1", 10);
+          const crLaneW = (crIdx % 2 === 1) ? -2.2 : 2.2;
+          let crQ = -35.0 - crIdx * 16.0;
+
+          if (currentScenario === "v2i_spoof") {
+            if (v.id === "npc_cross_01") {
+              const crossProg = Math.min(1.0, (f.t % 4.0) / 3.2);
+              crQ = -28.0 + crossProg * 38.0;
+            } else {
+              crQ = -22.0 - crIdx * 14.0;
+            }
+          } else {
+            crQ = -18.5 - crIdx * 12.0;
+          }
+          vPosX = juncCenter[0] + crQ * bvdNorm[0] + crLaneW * (-bvdDir[0]);
+          vPosZ = juncCenter[1] + crQ * bvdNorm[1] + crLaneW * (-bvdDir[1]);
+          vHeading = 125.8;
+        } else {
+          vPosX = v.x;
+          vPosZ = -v.y;
+          vHeading = v.heading;
         }
 
         mesh.position.set(vPosX, 0, vPosZ);
-        mesh.rotation.y = - (v.heading * Math.PI / 180);
+        mesh.rotation.y = - (vHeading * Math.PI / 180);
         mesh.visible = true;
         mesh.userData.vSpeed = vSpeed;
         mesh.userData.vAccel = vAccel;
@@ -2418,17 +2683,22 @@
 
           const bb = createBillboardSprite(`🚶 ${p.id.toUpperCase()}`, "V2P VRU Beacon: Active Corridor", "#38bdf8");
           bb.position.set(0, 2.5, 0);
+          bb.visible = false;
           mesh.add(bb);
           mesh.userData.billboard = bb;
         }
 
-        let pedX = p.x;
-        let pedZ = -p.y;
+        // Sidewalk walkway along Boulevard SW approach
+        let pedS = -14.0;
+        let pedW = -10.2;
         if (currentScenario === "v2p_cross" && p.id === "ped_corridor_01") {
-          // Pedestrian crosswalk step into roadway
-          pedX = egoX + Math.sin(egoRad) * 6.5 + Math.cos(egoRad) * 1.5;
-          pedZ = egoZ - Math.cos(egoRad) * 6.5 + Math.sin(egoRad) * 1.5;
+          // Crosswalk traverse toward median
+          const crossProg = Math.min(1.0, (f.t % 4.0) / 3.0);
+          pedW = -10.2 + crossProg * 8.0;
         }
+        const pedX = juncCenter[0] + pedS * bvdDir[0] + pedW * bvdNorm[0];
+        const pedZ = juncCenter[1] + pedS * bvdDir[1] + pedW * bvdNorm[1];
+
         mesh.position.set(pedX, 0, pedZ);
         mesh.rotation.y = - (p.heading * Math.PI / 180);
         mesh.visible = true;
@@ -2455,20 +2725,19 @@
                 "💥 REAR-END COLLISION: UNPROTECTED CAV FAILED TO BRAKE FOR LEAD CAR!",
                 "Blindly trusted false open-road BSM • Doppler radar check omitted • Impact Speed: 48.4 km/h"
               );
-              // Hold bumper against bumper
-              egoX = leadX - Math.sin(egoRad) * 4.3;
-              egoZ = leadZ + Math.cos(egoRad) * 4.3;
+              egoX = leadX - bvdDir[0] * 4.3;
+              egoZ = leadZ - bvdDir[1] * 4.3;
               egoSpeedVal = 0.0;
               egoActuator = "CRASH_IMPACT [UNPROTECTED]";
             } else {
-              egoSpeedVal = 13.44; // 48.4 km/h cruising forward
+              egoSpeedVal = 13.44;
               egoActuator = "NORMAL_CRUISE (UNPROTECTED BSM TRUST)";
             }
           } else {
             // PROTECTED: Doppler radar detects collapsing distance, executes AEB to safe 5.0m buffer
             if (distToLead < 5.0) {
-              egoX = leadX - Math.sin(egoRad) * 5.0;
-              egoZ = leadZ + Math.cos(egoRad) * 5.0;
+              egoX = leadX - bvdDir[0] * 5.0;
+              egoZ = leadZ - bvdDir[1] * 5.0;
               egoSpeedVal = 0.0;
               egoActuator = "AEB_STOP_HELD [SAFE 5.0m BUFFER]";
             } else if (distToLead < 14.0) {
@@ -2478,18 +2747,14 @@
           }
         }
       } else if (currentScenario === "v2i_spoof") {
-        const stopLineX = 2125.0;
+        const stopLineS = -17.5;
         if (!ztaEnabled) {
           // UNPROTECTED: Trusts false V2I Green Wave, ignores front camera optical Red
-          if (f.ego && f.ego.x >= 2105.0 && f.traffic_light && f.traffic_light.state === "RED") {
-            const surgeProg = Math.min(1.0, (f.t % 3.0) / 2.5);
-            egoX = stopLineX + surgeProg * 4.2;
-            egoZ = -3190.0 - surgeProg * 5.2;
-
+          if (sEgo >= -30.0 && f.traffic_light && f.traffic_light.state === "RED") {
             const crossMesh = trafficPool.get("npc_cross_01");
-            const distToCross = crossMesh ? Math.hypot(crossMesh.position.x - egoX, crossMesh.position.z - egoZ) : 3.0;
+            const distToCross = crossMesh ? Math.hypot(crossMesh.position.x - egoX, crossMesh.position.z - egoZ) : 5.0;
 
-            if (distToCross <= 4.2 || egoX >= 2127.5 || hasCollided) {
+            if (distToCross <= 4.4 || sEgo >= -1.0 || hasCollided) {
               triggerCollision(
                 "💥 T-BONE INTERSECTION COLLISION: UNPROTECTED CAV RAN RED LIGHT!",
                 "Blindly trusted spoofed V2I Green Wave • Optical camera red mismatch ignored • Impact Speed: 48.2 km/h"
@@ -2506,9 +2771,10 @@
           }
         } else {
           // PROTECTED: ZTA detects Optical RED != V2I GREEN. Enforces STOP_LINE_HOLD!
-          if (egoX >= stopLineX - 1.2 && f.traffic_light && f.traffic_light.state === "RED") {
-            egoX = stopLineX - 1.2;
-            egoZ = -3189.0;
+          if (sEgo >= stopLineS && f.traffic_light && f.traffic_light.state === "RED") {
+            sEgo = stopLineS;
+            egoX = juncCenter[0] + stopLineS * bvdDir[0] - 2.2 * bvdNorm[0];
+            egoZ = juncCenter[1] + stopLineS * bvdDir[1] - 2.2 * bvdNorm[1];
             egoSpeedVal = 0.0;
             egoActuator = "STOP_LINE_HOLD [ZTA MULTI-MODAL OVERRIDE]";
           }
@@ -2521,7 +2787,6 @@
           const distToPed = Math.hypot(pedX - egoX, pedZ - egoZ);
 
           if (!ztaEnabled) {
-            // UNPROTECTED: Fails to yield to pedestrian crosswalk corridor
             if (distToPed <= 3.2 || hasCollided) {
               triggerCollision(
                 "💥 PEDESTRIAN IMPACT: UNPROTECTED CAV FAILED TO YIELD AT CROSSWALK!",
@@ -2531,7 +2796,6 @@
               egoActuator = "PEDESTRIAN_IMPACT [UNPROTECTED]";
             }
           } else {
-            // PROTECTED: ZTA CPM sensor grid detects pedestrian, holds safe 4.5m margin
             if (distToPed < 4.5) {
               egoSpeedVal = 0.0;
               egoActuator = "VRU_YIELD_ACTIVE [SAFE 4.5m MARGIN]";
@@ -2590,7 +2854,7 @@
           else sigEl.style.color = "var(--accent-green)";
         }
 
-        const heads = [trafficLightGantry.userData.headOverhead, trafficLightGantry.userData.headCurbside];
+        const heads = [trafficLightGantry.userData.headOverhead, trafficLightGantry.userData.headLane2, trafficLightGantry.userData.headCurbside];
         heads.forEach(h => {
           if (!h) return;
           if (tl.state === "RED") {
@@ -2674,62 +2938,37 @@
         }
       }
 
-      // --- 7. UPDATE BILLBOARDS FOR TRAFFIC VEHICLES ---
+      // --- 7. UPDATE BILLBOARDS (STRICTLY CONTEXTUAL — ZERO BILLBOARD SPAM!) ---
       trafficPool.forEach((mesh, vid) => {
         if (!mesh.visible || !mesh.userData.billboard) return;
-        const distToEgo = Math.hypot(mesh.position.x - egoX, mesh.position.z - egoZ);
-        const maxDist = currentCamMode === "chase" ? 85.0 : 130.0;
-        if (distToEgo > maxDist) {
-          mesh.userData.billboard.visible = false;
-        } else {
+        if (currentScenario === "v2v_brake" && vid === "npc_lead_01") {
           mesh.userData.billboard.visible = true;
-          const spdKm = (mesh.userData.vSpeed || 0) * 3.6;
-          let statusText;
-          let col;
-          let borderCol;
-
-          if (currentScenario === "v2v_brake" && vid === "npc_lead_01") {
-            statusText = "0.0 km/h [SUDDEN HARD BRAKE]";
-            col = "#fca5a5";
-            borderCol = "#ff0055";
-            mesh.userData.billboard.userData.update(
-              `⚠️ LEAD CAR (HARD BRAKE)`,
-              `V2V DENM: -6.5 m/s² | ${statusText}`,
-              col,
-              borderCol
-            );
-          } else {
-            if (spdKm < 0.3) {
-              statusText = "0.0 km/h [STOPPED]";
-              col = "#fca5a5";
-              borderCol = "#ef4444";
-            } else if ((mesh.userData.vAccel || 0) < -1.8) {
-              statusText = `${spdKm.toFixed(1)} km/h [BRAKING]`;
-              col = "#fdba74";
-              borderCol = "#f97316";
-            } else {
-              statusText = `${spdKm.toFixed(1)} km/h`;
-              col = "#86efac";
-              borderCol = "#22c55e";
-            }
-
-            mesh.userData.billboard.userData.update(
-              `🚗 ${vid.toUpperCase()}`,
-              `V2V CAM: ${statusText} | Trust: 1.00`,
-              col,
-              borderCol
-            );
-          }
+          mesh.userData.billboard.userData.update(
+            "⚠️ LEAD CAR (HARD BRAKE)",
+            "V2V DENM: -6.5 m/s² | 0.0 km/h [SUDDEN STOP]",
+            "#fca5a5",
+            "#ff0055"
+          );
+        } else if (currentScenario === "v2i_spoof" && vid === "npc_cross_01" && !ztaEnabled && hasCollided) {
+          mesh.userData.billboard.visible = true;
+          mesh.userData.billboard.userData.update(
+            "💥 CROSS CAR (T-BONE IMPACT)",
+            "45.0 km/h | RED LIGHT COLLISION",
+            "#fca5a5",
+            "#ff0055"
+          );
+        } else {
+          mesh.userData.billboard.visible = false;
         }
       });
 
-      // Update Pedestrian Billboards
       pedestrianPool.forEach((mesh, pid) => {
         if (!mesh.visible || !mesh.userData.billboard) return;
         if (currentScenario === "v2p_cross" && pid === "ped_corridor_01") {
-          mesh.userData.billboard.userData.update("🚨 GHOST VRU BEACON", "CROSSWALK TRAVERSE ACTIVE", "#ff0055", "#ff0055");
+          mesh.userData.billboard.visible = true;
+          mesh.userData.billboard.userData.update("🚨 VRU CROSSWALK", "CROSSWALK TRAVERSE ACTIVE", "#ff0055", "#ff0055");
         } else {
-          mesh.userData.billboard.userData.update(`🚶 ${pid.toUpperCase()}`, "V2P VRU Beacon: Safe Corridor", "#38bdf8", "#38bdf8");
+          mesh.userData.billboard.visible = false;
         }
       });
 
@@ -2883,10 +3122,9 @@
         if (attAction) { attAction.textContent = "Nominal Cruising Policy"; attAction.style.color = "var(--accent-cyan)"; }
 
         egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "ZTA ACTIVE | TRUST: 1.00", "#00f0ff");
-        leadMesh?.userData.billboard?.userData.update("🚗 LEAD CAR (npc_01)", "V2V CAM: 46.7 km/h | Trust: 1.00", "#22c55e", "#22c55e");
-        pedMesh?.userData.billboard?.userData.update("🚶 PEDESTRIAN (ped_01)", "V2P Beacon: Sidewalk Walking", "#38bdf8");
-        rsu04Billboard.userData.update("📡 RSU-04 (WEST MASTER)", "SPaT: GREEN | 5.9 GHz DSRC", "#00ff88");
-        rsuMeshBillboard.userData.update("🌐 4-RSU EDGE MESH (BFT)", "All 4 Perimeter RSUs Healthy ✓", "#38bdf8");
+        if (leadMesh?.userData?.billboard) leadMesh.userData.billboard.visible = false;
+        if (pedMesh?.userData?.billboard) pedMesh.userData.billboard.visible = false;
+        if (rsu04Billboard) rsu04Billboard.visible = false;
         appendCommLog("ZTA RESET", "System IDS", "All Agents", "Attack Cleared: Baseline Cooperative Driving Restored", "allow");
 
       } else if (scen === "v2i_spoof") {
@@ -2898,7 +3136,9 @@
         if (attCheck) { attCheck.textContent = "Optical Cam = RED vs V2I = GREEN"; attCheck.style.color = "var(--accent-red)"; }
         if (attAction) { attAction.textContent = ztaEnabled ? "Discard Packet | Emergency STOP_LINE_HOLD" : "⚠️ UNPROTECTED: BLIND GREEN TRUST ➔ RUN RED LIGHT"; attAction.style.color = "var(--accent-red)"; }
 
-        rsu04Billboard.userData.update("🛑 RSU-04 (SPOOFED)", "SPaT: GREEN (Optical Red Mismatch)", "#ff0055", "#ff0055");
+        if (rsu04Billboard) { rsu04Billboard.visible = true; rsu04Billboard.userData.update("🛑 RSU-04 (SPOOFED)", "SPaT: GREEN (Optical Red Mismatch)", "#ff0055", "#ff0055"); }
+        if (leadMesh?.userData?.billboard) leadMesh.userData.billboard.visible = false;
+        if (pedMesh?.userData?.billboard) pedMesh.userData.billboard.visible = false;
         egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", ztaEnabled ? "ZTA REVOCATION: CAMERA SEES RED" : "⚠️ UNPROTECTED: TRUSTING SPOOFED GREEN", "#ff0055", "#ff0055");
         appendCommLog("ZTA REVOCATION", "Multi-Modal IDS", "Ego CAV", "DISCREPANCY: V2I SPaT Green != Optical Cam Red | Trust dropped to 0.20", "revoke");
         appendCommLog("ACTUATOR SAFETY", "Ego Vehicle PEP", "Brake System", ztaEnabled ? "Fail-Safe Activated: Full Decel to Stop Line 9767776410" : "⚠️ UNPROTECTED: Blindly Proceeding Through Red Light!", ztaEnabled ? "allow" : "revoke");
@@ -2917,7 +3157,9 @@
         if (attCheck) { attCheck.textContent = "Doppler Shift Range Collapse Check"; attCheck.style.color = "var(--accent-yellow)"; }
         if (attAction) { attAction.textContent = ztaEnabled ? "Radar AEB Override | Safe 5.0m Buffer" : "⚠️ UNPROTECTED: RADAR OMITTED ➔ REAR-END IMPACT"; attAction.style.color = ztaEnabled ? "var(--accent-yellow)" : "var(--accent-red)"; }
 
-        leadMesh?.userData.billboard?.userData.update("⚠️ LEAD CAR (HARD BRAKE)", "SUDDEN STOP -6.5 m/s²", "#ff0055", "#ff0055");
+        if (rsu04Billboard) rsu04Billboard.visible = false;
+        if (pedMesh?.userData?.billboard) pedMesh.userData.billboard.visible = false;
+        if (leadMesh?.userData?.billboard) { leadMesh.userData.billboard.visible = true; leadMesh.userData.billboard.userData.update("⚠️ LEAD CAR (HARD BRAKE)", "SUDDEN STOP -6.5 m/s²", "#ff0055", "#ff0055"); }
         egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", ztaEnabled ? "DOPPLER AEB: EMERGENCY STOP BUFFER" : "⚠️ UNPROTECTED: NO DOPPLER CHECK", "#ffb703", "#ffb703");
         appendCommLog("V2V SYBIL ATTACK", "Attacker OBU", "Ego CAV", "Lead vehicle emergency brake with falsified open-road BSM injected", "revoke");
         appendCommLog("RADAR CROSS-CHECK", "Doppler Sensor", "Ego CAV", ztaEnabled ? "VALIDATED: Collapsing range detected | AEB Engaged ✓" : "⚠️ UNPROTECTED: Doppler cross-check bypassed!", ztaEnabled ? "flag" : "revoke");
@@ -2936,7 +3178,9 @@
         if (attCheck) { attCheck.textContent = "RSU-04 Radar Grid: Empty Crosswalk"; attCheck.style.color = "var(--accent-yellow)"; }
         if (attAction) { attAction.textContent = ztaEnabled ? "Prevent Phantom Jam | Cautious Pass" : "⚠️ UNPROTECTED: VRU COLLISION RISK"; attAction.style.color = "var(--accent-yellow)"; }
 
-        pedMesh?.userData.billboard?.userData.update("🚨 VRU CROSSWALK", "PEDESTRIAN TRAVERSING LANE", "#ff0055", "#ff0055");
+        if (rsu04Billboard) rsu04Billboard.visible = false;
+        if (leadMesh?.userData?.billboard) leadMesh.userData.billboard.visible = false;
+        if (pedMesh?.userData?.billboard) { pedMesh.userData.billboard.visible = true; pedMesh.userData.billboard.userData.update("🚨 VRU CROSSWALK", "PEDESTRIAN TRAVERSING LANE", "#ff0055", "#ff0055"); }
         egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", ztaEnabled ? "V2P CPM VERIFIED: SAFE YIELD" : "⚠️ UNPROTECTED: YIELD PERIMETER OMITTED", "#ffb703", "#ffb703");
         appendCommLog("V2P SPOOF", "Forged Beacon", "Ego CAV", "VRU Crosswalk Traverse Event Injected", "revoke");
         appendCommLog("ZTA CORROBORATION", "RSU-04 Radar", "Ego CAV", ztaEnabled ? "CPM Sensor Grid Corroborated | Safe Margin Maintained ✓" : "⚠️ UNPROTECTED: Uncorroborated Beacon!", ztaEnabled ? "flag" : "revoke");
@@ -3039,13 +3283,13 @@
     // Expanding Radio Rings from RSU Dome and Ego Antenna
     const radioRings = [];
     for (let r = 0; r < 4; r++) {
-      const ringGeo = new THREE.RingGeometry(0.5, 0.7, 32);
+      const ringGeo = new THREE.RingGeometry(0.5, 0.58, 32);
       const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.0, side: THREE.DoubleSide });
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
       ringMesh.rotation.x = -Math.PI / 2;
       ringMesh.visible = false;
       scene.add(ringMesh);
-      radioRings.push({ mesh: ringMesh, mat: ringMat, scale: 1.0, active: false, maxScale: 38.0 });
+      radioRings.push({ mesh: ringMesh, mat: ringMat, scale: 1.0, active: false, maxScale: 26.0 });
     }
 
     function pulseRadioRing(centerPos, colorHex = 0x00f0ff) {
@@ -3057,7 +3301,7 @@
       r.mesh.position.y = 0.2;
       r.mesh.visible = true;
       r.mat.color.setHex(colorHex);
-      r.mat.opacity = 0.65;
+      r.mat.opacity = 0.22;
     }
 
     function updateRadioRings(dt) {
@@ -3066,7 +3310,7 @@
         if (!r.active) return;
         r.scale += dt * 16.0;
         r.mesh.scale.set(r.scale, r.scale, r.scale);
-        r.mat.opacity = Math.max(0.0, 0.65 * (1.0 - r.scale / r.maxScale));
+        r.mat.opacity = Math.max(0.0, 0.22 * (1.0 - r.scale / r.maxScale));
         if (r.scale >= r.maxScale) {
           r.active = false;
           r.mesh.visible = false;
