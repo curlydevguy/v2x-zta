@@ -822,9 +822,79 @@
       display: none !important;
     }
 
+    /* ZTA Defense Toggle Switch */
+    .zta-toggle-btn {
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .zta-active {
+      background: rgba(0, 255, 136, 0.2);
+      border: 1.5px solid var(--accent-green);
+      color: var(--accent-green);
+      box-shadow: 0 0 16px rgba(0, 255, 136, 0.35);
+    }
+
+    .zta-disabled {
+      background: rgba(255, 0, 85, 0.25);
+      border: 1.5px solid var(--accent-red);
+      color: #ff88a3;
+      box-shadow: 0 0 16px rgba(255, 0, 85, 0.4);
+      animation: pulse-red-border 1.5s infinite alternate;
+    }
+
+    @keyframes pulse-red-border {
+      from { border-color: rgba(255, 0, 85, 0.5); }
+      to { border-color: #ff0055; box-shadow: 0 0 20px rgba(255, 0, 85, 0.6); }
+    }
+
+    /* Big Crash Impact Banner Overlay */
+    #crash-alert-banner {
+      position: absolute;
+      top: 40%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(220, 20, 60, 0.95);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 40px rgba(255, 0, 85, 0.9);
+      border-radius: 14px;
+      padding: 16px 28px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 1000;
+      pointer-events: none;
+      animation: crash-bounce 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    @keyframes crash-bounce {
+      0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0; }
+      100% { transform: translate(-50%, -50%) scale(1.0); opacity: 1; }
+    }
+
   </style>
 </head>
 <body>
+
+  <!-- Big Crash Banner Overlay -->
+  <div id="crash-alert-banner">
+    <div style="font-size: 24px; font-weight: 900; color: #ffffff; display: flex; align-items: center; gap: 8px;">
+      <span>💥</span>
+      <span id="crash-banner-title">CATASTROPHIC IMPACT: UNPROTECTED COLLISION!</span>
+    </div>
+    <div id="crash-banner-sub" style="font-size: 13px; color: #ffe6ec; font-weight: 600; text-align: center;">
+      Unprotected CAV accepted malicious V2X message • Impact Speed: 50.4 km/h
+    </div>
+  </div>
 
   <div class="header">
     <div class="header-left">
@@ -847,6 +917,15 @@
     </div>
 
     <div class="view-controls">
+      <!-- ZTA Defense Toggle Switch -->
+      <button class="zta-toggle-btn zta-active" id="btn-zta-toggle" onclick="toggleZTADefense()">
+        <span id="zta-toggle-icon">🛡️</span>
+        <span id="zta-toggle-text">ZTA DEFENSE: ACTIVE</span>
+      </button>
+      <button class="btn" id="btn-reset-scene" onclick="resetAttackState()" style="border-color: var(--accent-cyan); color: var(--accent-cyan); background: rgba(0, 240, 255, 0.12);">
+        🔄 Reset Scene
+      </button>
+
       <button class="btn active" id="btn-cam-chase" onclick="setCamMode('chase')">🏎️ Chase Cam</button>
       <button class="btn" id="btn-cam-orbit" onclick="setCamMode('orbit')">🛸 360° Orbit</button>
       <button class="btn" id="btn-cam-cockpit" onclick="setCamMode('cockpit')">🎯 Cockpit POV</button>
@@ -1301,8 +1380,8 @@
     const roadGroup = new THREE.Group();
 
     const asphaltMat = new THREE.MeshStandardMaterial({
-      color: 0x22262e, // Crisp Dark Asphalt Gray
-      roughness: 0.85,
+      color: 0x1c212a, // Crisp Dark Asphalt Gray
+      roughness: 0.88,
       metalness: 0.15,
       side: THREE.DoubleSide
     });
@@ -1313,22 +1392,50 @@
       side: THREE.DoubleSide
     });
 
+    const sidewalkMat = new THREE.MeshStandardMaterial({
+      color: 0x141a24, // Paver Sidewalk
+      roughness: 0.95,
+      side: THREE.DoubleSide
+    });
+
     const yellowCenterMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b, // Indian/Campus Yellow Centerline
+      side: THREE.DoubleSide
+    });
+
+    const whiteLaneMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, // Crisp White Lane Lines
       side: THREE.DoubleSide
     });
 
     assets.roads.forEach(r => {
       if (!r.points || r.points.length < 2) return;
       const pts = r.points;
-      const roadW = 8.5; // Two wide vehicle lanes
-      const halfW = roadW / 2.0;
-      const curbW = 0.4;
-      const centerW = 0.25;
+      const roadW = 16.0; // Proper 4-lane divided campus boulevard
+      const halfW = roadW / 2.0; // 8.0m
+      const curbW = 0.45;
+      const sidewalkW = 3.2;
+      const centerW = 0.5; // Double-yellow / median divider
+      const laneLineW = 0.18; // White lane divider lines
+      const edgeLineW = 0.20; // Outer white shoulder edge lines
 
       const asphaltVerts = [];
       const curbVerts = [];
+      const sidewalkVerts = [];
       const centerVerts = [];
+      const laneLineVerts = [];
+
+      // Helper to add a flat quadrilateral strip between lateral offset wA and wB along segment p1->p2
+      function addStrip(verts, p1, p2, nx, nz, wA, wB, yVal) {
+        const x1A = p1[0] + nx * wA; const z1A = -p1[1] + nz * wA;
+        const x1B = p1[0] + nx * wB; const z1B = -p1[1] + nz * wB;
+        const x2A = p2[0] + nx * wA; const z2A = -p2[1] + nz * wA;
+        const x2B = p2[0] + nx * wB; const z2B = -p2[1] + nz * wB;
+        verts.push(
+          x1A, yVal, z1A,  x2A, yVal, z2A,  x1B, yVal, z1B,
+          x1B, yVal, z1B,  x2A, yVal, z2A,  x2B, yVal, z2B
+        );
+      }
 
       for (let i = 0; i < pts.length - 1; i++) {
         const p1 = pts[i];
@@ -1341,58 +1448,27 @@
         const nx = -dz / len;
         const nz = dx / len;
 
-        // Asphalt corners (at y = 0.12)
-        const x1L = p1[0] + nx * halfW;
-        const z1L = -p1[1] + nz * halfW;
-        const x1R = p1[0] - nx * halfW;
-        const z1R = -p1[1] - nz * halfW;
+        // 1. Full 16.0m Asphalt Deck (y = 0.12)
+        addStrip(asphaltVerts, p1, p2, nx, nz, -halfW, halfW, 0.12);
 
-        const x2L = p2[0] + nx * halfW;
-        const z2L = -p2[1] + nz * halfW;
-        const x2R = p2[0] - nx * halfW;
-        const z2R = -p2[1] - nz * halfW;
+        // 2. Concrete Curbs (y = 0.16)
+        addStrip(curbVerts, p1, p2, nx, nz, halfW, halfW + curbW, 0.16);
+        addStrip(curbVerts, p1, p2, nx, nz, -halfW - curbW, -halfW, 0.16);
 
-        // Triangles with CCW winding: (1L, 2L, 1R) and (1R, 2L, 2R)
-        asphaltVerts.push(
-          x1L, 0.12, z1L,  x2L, 0.12, z2L,  x1R, 0.12, z1R,
-          x1R, 0.12, z1R,  x2L, 0.12, z2L,  x2R, 0.12, z2R
-        );
+        // 3. Wide Campus Sidewalks (y = 0.13)
+        addStrip(sidewalkVerts, p1, p2, nx, nz, halfW + curbW, halfW + curbW + sidewalkW, 0.13);
+        addStrip(sidewalkVerts, p1, p2, nx, nz, -halfW - curbW - sidewalkW, -halfW - curbW, 0.13);
 
-        // Left Curb (y = 0.14)
-        const x1CL = p1[0] + nx * (halfW + curbW);
-        const z1CL = -p1[1] + nz * (halfW + curbW);
-        const x2CL = p2[0] + nx * (halfW + curbW);
-        const z2CL = -p2[1] + nz * (halfW + curbW);
-        curbVerts.push(
-          x1CL, 0.14, z1CL,  x2CL, 0.14, z2CL,  x1L, 0.14, z1L,
-          x1L, 0.14, z1L,   x2CL, 0.14, z2CL,  x2L, 0.14, z2L
-        );
+        // 4. Center Double-Yellow Median Divider (y = 0.15)
+        addStrip(centerVerts, p1, p2, nx, nz, -centerW / 2, centerW / 2, 0.15);
 
-        // Right Curb (y = 0.14)
-        const x1CR = p1[0] - nx * (halfW + curbW);
-        const z1CR = -p1[1] - nz * (halfW + curbW);
-        const x2CR = p2[0] - nx * (halfW + curbW);
-        const z2CR = -p2[1] - nz * (halfW + curbW);
-        curbVerts.push(
-          x1R, 0.14, z1R,  x2R, 0.14, z2R,  x1CR, 0.14, z1CR,
-          x1CR, 0.14, z1CR, x2R, 0.14, z2R,  x2CR, 0.14, z2CR
-        );
+        // 5. White Dashed Lane Dividers (separating Lane 1 & 2 at -4.0m, and Lane 3 & 4 at +4.0m)
+        addStrip(laneLineVerts, p1, p2, nx, nz, -4.0 - laneLineW / 2, -4.0 + laneLineW / 2, 0.15);
+        addStrip(laneLineVerts, p1, p2, nx, nz, 4.0 - laneLineW / 2, 4.0 + laneLineW / 2, 0.15);
 
-        // Yellow Centerline (y = 0.15)
-        const c1L = p1[0] + nx * (centerW / 2);
-        const c1Z = -p1[1] + nz * (centerW / 2);
-        const c1R = p1[0] - nx * (centerW / 2);
-        const c1ZR = -p1[1] - nz * (centerW / 2);
-
-        const c2L = p2[0] + nx * (centerW / 2);
-        const c2Z = -p2[1] + nz * (centerW / 2);
-        const c2R = p2[0] - nx * (centerW / 2);
-        const c2ZR = -p2[1] - nz * (centerW / 2);
-
-        centerVerts.push(
-          c1L, 0.15, c1Z,  c2L, 0.15, c2Z,  c1R, 0.15, c1ZR,
-          c1R, 0.15, c1ZR, c2L, 0.15, c2Z,  c2R, 0.15, c2ZR
-        );
+        // 6. Solid Outer Shoulder White Lines (at +/- 7.5m)
+        addStrip(laneLineVerts, p1, p2, nx, nz, -halfW + 0.35, -halfW + 0.35 + edgeLineW, 0.15);
+        addStrip(laneLineVerts, p1, p2, nx, nz, halfW - 0.35 - edgeLineW, halfW - 0.35, 0.15);
       }
 
       if (asphaltVerts.length > 0) {
@@ -1406,10 +1482,20 @@
         cg.computeVertexNormals();
         roadGroup.add(new THREE.Mesh(cg, curbMat));
 
+        const swg = new THREE.BufferGeometry();
+        swg.setAttribute("position", new THREE.Float32BufferAttribute(sidewalkVerts, 3));
+        swg.computeVertexNormals();
+        roadGroup.add(new THREE.Mesh(swg, sidewalkMat));
+
         const cng = new THREE.BufferGeometry();
         cng.setAttribute("position", new THREE.Float32BufferAttribute(centerVerts, 3));
         cng.computeVertexNormals();
         roadGroup.add(new THREE.Mesh(cng, yellowCenterMat));
+
+        const llg = new THREE.BufferGeometry();
+        llg.setAttribute("position", new THREE.Float32BufferAttribute(laneLineVerts, 3));
+        llg.computeVertexNormals();
+        roadGroup.add(new THREE.Mesh(llg, whiteLaneMat));
       }
     });
     scene.add(roadGroup);
@@ -2005,17 +2091,197 @@
       }
     }
 
+    // --- 9b. ZERO TRUST DEFENSE, COLLISION PHYSICS & AUDIO FX ---
+    let ztaEnabled = true;
+    let hasCollided = false;
+    let cameraShake = 0.0;
+    let audioCtx = null;
+    let isMuted = false;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function playCrashSound() {
+      if (isMuted) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const osc1 = audioCtx.createOscillator();
+        const gain1 = audioCtx.createGain();
+        osc1.type = "sawtooth";
+        osc1.frequency.setValueAtTime(130, audioCtx.currentTime);
+        osc1.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 0.6);
+        gain1.gain.setValueAtTime(0.30, audioCtx.currentTime);
+        gain1.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+        osc1.connect(gain1);
+        gain1.connect(audioCtx.destination);
+        osc1.start();
+        osc1.stop(audioCtx.currentTime + 0.6);
+
+        const osc2 = audioCtx.createOscillator();
+        const gain2 = audioCtx.createGain();
+        osc2.type = "square";
+        osc2.frequency.setValueAtTime(850, audioCtx.currentTime);
+        osc2.frequency.exponentialRampToValueAtTime(140, audioCtx.currentTime + 0.45);
+        gain2.gain.setValueAtTime(0.22, audioCtx.currentTime);
+        gain2.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+        osc2.connect(gain2);
+        gain2.connect(audioCtx.destination);
+        osc2.start();
+        osc2.stop(audioCtx.currentTime + 0.45);
+      } catch (e) {}
+    }
+
+    // 35-Particle Explosive Spark System
+    const sparkParticles = [];
+    const sparkGeo = new THREE.DodecahedronGeometry(0.12, 0);
+    for (let s = 0; s < 35; s++) {
+      const sp = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0 }));
+      sp.visible = false;
+      scene.add(sp);
+      sparkParticles.push({ mesh: sp, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.6 });
+    }
+
+    function emitImpactSparks(atPos) {
+      sparkParticles.forEach(sp => {
+        sp.mesh.visible = true;
+        sp.mesh.position.copy(atPos);
+        sp.vx = (Math.random() - 0.5) * 8.0;
+        sp.vy = 2.5 + Math.random() * 6.5;
+        sp.vz = (Math.random() - 0.5) * 8.0;
+        sp.life = 0;
+        sp.maxLife = 0.35 + Math.random() * 0.4;
+        sp.mesh.material.opacity = 1.0;
+        sp.mesh.material.color.setHex(Math.random() > 0.4 ? 0xff2200 : 0xffdd00);
+      });
+    }
+
+    function updateSparkParticles(dt) {
+      sparkParticles.forEach(sp => {
+        if (!sp.mesh.visible) return;
+        sp.life += dt;
+        if (sp.life >= sp.maxLife) {
+          sp.mesh.visible = false;
+        } else {
+          sp.mesh.position.x += sp.vx * dt;
+          sp.mesh.position.y += sp.vy * dt;
+          sp.mesh.position.z += sp.vz * dt;
+          sp.vy -= 18.0 * dt;
+          const fade = 1.0 - (sp.life / sp.maxLife);
+          sp.mesh.material.opacity = fade;
+          sp.mesh.scale.setScalar(fade);
+        }
+      });
+    }
+
+    function getVehicleLaneOffset(vid) {
+      switch(vid) {
+        case "npc_lead_01": return -2.0; // Lane 1: directly in Ego's lane ahead of Ego!
+        case "npc_lead_02": return -5.8; // Lane 2: cruising outer lane
+        case "npc_follow_01": return -2.0; // Lane 1: trailing directly behind Ego
+        case "npc_follow_02": return -5.8; // Lane 2: trailing outer lane
+        case "npc_fleet_01": return -5.8; // Lane 2
+        case "npc_fleet_02": return -2.0; // Lane 1
+        case "npc_fleet_03": return -5.8; // Lane 2
+        case "npc_fleet_05": return -2.0; // Lane 1
+        case "npc_oncoming_01": return -2.0; // Oncoming inner lane
+        case "npc_oncoming_02": return -5.8; // Oncoming outer lane
+        case "npc_oncoming_03": return -2.0; // Oncoming inner lane
+        case "npc_oncoming_04": return -5.8; // Oncoming outer lane
+        case "npc_oncoming_05": return -2.0; // Oncoming inner lane
+        case "npc_cross_01": return -2.0; // Cross road lane
+        case "npc_cross_03": return -5.8;
+        case "npc_cross_05": return -2.0;
+        default:
+          const h = vid.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
+          return (h % 2 === 0) ? -2.0 : -5.8;
+      }
+    }
+
+    function triggerCollision(title, subtitle) {
+      if (hasCollided) return;
+      hasCollided = true;
+      cameraShake = 1.0;
+      playCrashSound();
+
+      const yaw = egoCar.rotation.y;
+      const frontBumperPos = egoCar.position.clone().add(new THREE.Vector3(-Math.sin(yaw) * 2.2, 0.6, -Math.cos(yaw) * 2.2));
+      emitImpactSparks(frontBumperPos);
+
+      // Chassis impact recoil
+      egoCar.rotation.x = -0.16;
+
+      const banner = document.getElementById("crash-alert-banner");
+      if (banner) {
+        document.getElementById("crash-banner-title").textContent = title;
+        document.getElementById("crash-banner-sub").textContent = subtitle;
+        banner.style.display = "flex";
+      }
+
+      egoCar.userData.billboard?.userData.update("💥 CRASHED", "UNPROTECTED IMPACT: 48.4 km/h", "#ff0055", "#ff0055");
+      appendCommLog("PHYSICAL IMPACT", "Actuation System", "Chassis", `💥 ${title} (Speed: 48.4 km/h)`, "revoke");
+    }
+
+    function resetAttackState() {
+      hasCollided = false;
+      cameraShake = 0.0;
+      egoCar.rotation.x = 0.0;
+      egoCar.rotation.z = 0.0;
+      const banner = document.getElementById("crash-alert-banner");
+      if (banner) banner.style.display = "none";
+      sparkParticles.forEach(sp => { sp.mesh.visible = false; sp.life = sp.maxLife; });
+      setScenario("normal", true);
+      updateSimulation(currentFrameIdx);
+    }
+
+    function toggleZTADefense() {
+      ztaEnabled = !ztaEnabled;
+      const btn = document.getElementById("btn-zta-toggle");
+      const icon = document.getElementById("zta-toggle-icon");
+      const text = document.getElementById("zta-toggle-text");
+
+      if (ztaEnabled) {
+        btn.className = "zta-toggle-btn zta-active";
+        icon.textContent = "🛡️";
+        text.textContent = "ZTA DEFENSE: ACTIVE";
+        if (hasCollided) {
+          hasCollided = false;
+          cameraShake = 0.0;
+          egoCar.rotation.x = 0.0;
+          egoCar.rotation.z = 0.0;
+          const banner = document.getElementById("crash-alert-banner");
+          if (banner) banner.style.display = "none";
+          sparkParticles.forEach(sp => { sp.mesh.visible = false; });
+        }
+      } else {
+        btn.className = "zta-toggle-btn zta-disabled";
+        icon.textContent = "⚠️";
+        text.textContent = "ZTA DEFENSE: DISABLED";
+      }
+      updateSimulation(currentFrameIdx);
+    }
+
     function updateCamera() {
       const yaw = egoCar.rotation.y;
+      const shakeX = (Math.random() - 0.5) * cameraShake * 1.5;
+      const shakeY = (Math.random() - 0.5) * cameraShake * 1.5;
+      cameraShake = THREE.MathUtils.lerp(cameraShake, 0, 0.08);
 
       if (currentCamMode === "chase") {
         // Direct, robust chase camera positioned behind vehicle along heading
         const camDist = 11.5;
         const camHeight = 4.6;
 
-        camera.position.x = egoCar.position.x + Math.sin(yaw) * camDist;
+        camera.position.x = egoCar.position.x + Math.sin(yaw) * camDist + shakeX;
         camera.position.z = egoCar.position.z + Math.cos(yaw) * camDist;
-        camera.position.y = egoCar.position.y + camHeight;
+        camera.position.y = egoCar.position.y + camHeight + shakeY;
 
         const lookX = egoCar.position.x - Math.sin(yaw) * 24.0;
         const lookZ = egoCar.position.z - Math.cos(yaw) * 24.0;
@@ -2025,8 +2291,8 @@
         controls.update();
       } else if (currentCamMode === "cockpit") {
         camera.position.set(
-          egoCar.position.x - Math.sin(yaw) * 0.2,
-          egoCar.position.y + 1.15,
+          egoCar.position.x - Math.sin(yaw) * 0.2 + shakeX,
+          egoCar.position.y + 1.15 + shakeY,
           egoCar.position.z - Math.cos(yaw) * 0.2
         );
         camera.lookAt(
@@ -2077,40 +2343,243 @@
       // Update Dashboard live metrics
       updateDashboardMetrics(f);
 
-      // Update Ego Vehicle
-      if (f.ego) {
-        egoCar.position.set(f.ego.x, 0, -f.ego.y);
-        egoCar.rotation.y = - (f.ego.heading * Math.PI / 180);
+      // --- 1. COMPUTE EGO KINEMATICS & 4-LANE POSITIONING ---
+      let egoRad = (f.ego ? f.ego.heading : 35.8) * Math.PI / 180;
+      let egoRx = Math.cos(egoRad);
+      let egoRz = Math.sin(egoRad);
+      const egoLaneOffset = -2.0; // Lane 1 inner forward lane
 
-        document.getElementById("speed-kmh").textContent = (f.ego.speed * 3.6).toFixed(1) + " KM/H";
-        document.getElementById("stat-pos").textContent = `${f.ego.x.toFixed(1)}, ${f.ego.y.toFixed(1)}`;
-        document.getElementById("stat-heading").textContent = `${f.ego.heading.toFixed(1)}°`;
+      let egoX = (f.ego ? f.ego.x : 2033.97) + egoRx * egoLaneOffset;
+      let egoZ = (f.ego ? -f.ego.y : -3064.28) + egoRz * egoLaneOffset;
+      let egoHeading = f.ego ? f.ego.heading : 35.8;
+      let egoSpeedVal = f.ego ? f.ego.speed : 0.0;
+      let egoActuator = (f.ego && f.ego.actuator) ? f.ego.actuator : "NORMAL_CRUISE";
+      let egoOptical = (f.ego && f.ego.optical_state) ? f.ego.optical_state : "GREEN_PROCEED";
 
-        if (f.ego.actuator) {
-          const actEl = document.getElementById("stat-actuator");
-          actEl.textContent = f.ego.actuator;
-          if (f.ego.actuator.includes("STOP")) actEl.style.color = "var(--accent-red)";
-          else if (f.ego.actuator.includes("DECEL") || f.ego.actuator.includes("PREPARE")) actEl.style.color = "var(--accent-yellow)";
-          else actEl.style.color = "var(--accent-cyan)";
+      // --- 2. UPDATE NPC TRAFFIC (ALL 20 VEHICLES WITH 4-LANE SPACING) ---
+      const activeVehIds = new Set();
+      (f.traffic || []).forEach(v => {
+        activeVehIds.add(v.id);
+        let mesh = trafficPool.get(v.id);
+        if (!mesh) {
+          mesh = createRealisticCar(v.color || 0xf59e0b, false);
+          scene.add(mesh);
+          trafficPool.set(v.id, mesh);
+
+          const bb = createBillboardSprite(`🚗 ${v.id.toUpperCase()}`, `V2V CAM: ${(v.speed * 3.6).toFixed(1)} km/h`, "#ffb703");
+          bb.position.set(0, 2.7, 0);
+          mesh.add(bb);
+          mesh.userData.billboard = bb;
         }
 
-        if (f.ego.optical_state) {
-          const optEl = document.getElementById("stat-optical");
-          optEl.textContent = f.ego.optical_state;
-          if (f.ego.optical_state.includes("RED")) optEl.style.color = "var(--accent-red)";
-          else if (f.ego.optical_state.includes("AMBER")) optEl.style.color = "var(--accent-yellow)";
-          else optEl.style.color = "var(--accent-green)";
+        const vRad = v.heading * Math.PI / 180;
+        const vRx = Math.cos(vRad);
+        const vRz = Math.sin(vRad);
+        const vOffset = getVehicleLaneOffset(v.id);
+
+        let vPosX = v.x + vRx * vOffset;
+        let vPosZ = -v.y + vRz * vOffset;
+        let vSpeed = v.speed;
+        let vAccel = v.accel || 0.0;
+
+        // SCENARIO 2 (v2v_brake): Lead car performs emergency braking down to complete stop!
+        if (currentScenario === "v2v_brake" && v.id === "npc_lead_01") {
+          vSpeed = 0.0;
+          vAccel = -6.5;
+          const curDist = Math.hypot(vPosX - egoX, vPosZ - egoZ);
+          if (curDist > 18.0) {
+            vPosX = egoX + Math.sin(egoRad) * 16.0;
+            vPosZ = egoZ - Math.cos(egoRad) * 16.0;
+          }
         }
 
-        if (egoCar.userData.billboard) {
-          const egoSpdKm = f.ego.speed * 3.6;
-          const egoState = egoSpdKm < 0.3 ? "0.0 km/h [STOPPED]" : `${egoSpdKm.toFixed(1)} km/h`;
-          const egoBorder = egoSpdKm < 0.3 ? "#ef4444" : (f.ego.actuator?.includes("DECEL") ? "#f97316" : "#00f0ff");
-          egoCar.userData.billboard.userData.update("🏎️ EGO CAV", `ZTA ACTIVE | ${egoState} | TRUST: 1.00`, "#ffffff", egoBorder);
+        mesh.position.set(vPosX, 0, vPosZ);
+        mesh.rotation.y = - (v.heading * Math.PI / 180);
+        mesh.visible = true;
+        mesh.userData.vSpeed = vSpeed;
+        mesh.userData.vAccel = vAccel;
+        mesh.userData.vPosX = vPosX;
+        mesh.userData.vPosZ = vPosZ;
+      });
+
+      trafficPool.forEach((mesh, vid) => {
+        if (!activeVehIds.has(vid)) mesh.visible = false;
+      });
+
+      // --- 3. UPDATE PEDESTRIANS (UP TO 5 VRUS) ---
+      const activePedIds = new Set();
+      (f.pedestrians || []).forEach(p => {
+        activePedIds.add(p.id);
+        let mesh = pedestrianPool.get(p.id);
+        if (!mesh) {
+          mesh = createHumanoidPedestrian();
+          scene.add(mesh);
+          pedestrianPool.set(p.id, mesh);
+
+          const bb = createBillboardSprite(`🚶 ${p.id.toUpperCase()}`, "V2P VRU Beacon: Active Corridor", "#38bdf8");
+          bb.position.set(0, 2.5, 0);
+          mesh.add(bb);
+          mesh.userData.billboard = bb;
+        }
+
+        let pedX = p.x;
+        let pedZ = -p.y;
+        if (currentScenario === "v2p_cross" && p.id === "ped_corridor_01") {
+          // Pedestrian crosswalk step into roadway
+          pedX = egoX + Math.sin(egoRad) * 6.5 + Math.cos(egoRad) * 1.5;
+          pedZ = egoZ - Math.cos(egoRad) * 6.5 + Math.sin(egoRad) * 1.5;
+        }
+        mesh.position.set(pedX, 0, pedZ);
+        mesh.rotation.y = - (p.heading * Math.PI / 180);
+        mesh.visible = true;
+        mesh.userData.pedX = pedX;
+        mesh.userData.pedZ = pedZ;
+      });
+
+      pedestrianPool.forEach((mesh, pid) => {
+        if (!activePedIds.has(pid)) mesh.visible = false;
+      });
+
+      // --- 4. CYBER-PHYSICAL COLLISION & MITIGATION DYNAMICS RESOLVER ---
+      if (currentScenario === "v2v_brake") {
+        const leadMesh = trafficPool.get("npc_lead_01");
+        if (leadMesh && leadMesh.visible) {
+          const leadX = leadMesh.position.x;
+          const leadZ = leadMesh.position.z;
+          const distToLead = Math.hypot(leadX - egoX, leadZ - egoZ);
+
+          if (!ztaEnabled) {
+            // UNPROTECTED: Fails to verify Doppler radar, blindly trusts spoofed open-road BSM
+            if (distToLead <= 4.4 || hasCollided) {
+              triggerCollision(
+                "💥 REAR-END COLLISION: UNPROTECTED CAV FAILED TO BRAKE FOR LEAD CAR!",
+                "Blindly trusted false open-road BSM • Doppler radar check omitted • Impact Speed: 48.4 km/h"
+              );
+              // Hold bumper against bumper
+              egoX = leadX - Math.sin(egoRad) * 4.3;
+              egoZ = leadZ + Math.cos(egoRad) * 4.3;
+              egoSpeedVal = 0.0;
+              egoActuator = "CRASH_IMPACT [UNPROTECTED]";
+            } else {
+              egoSpeedVal = 13.44; // 48.4 km/h cruising forward
+              egoActuator = "NORMAL_CRUISE (UNPROTECTED BSM TRUST)";
+            }
+          } else {
+            // PROTECTED: Doppler radar detects collapsing distance, executes AEB to safe 5.0m buffer
+            if (distToLead < 5.0) {
+              egoX = leadX - Math.sin(egoRad) * 5.0;
+              egoZ = leadZ + Math.cos(egoRad) * 5.0;
+              egoSpeedVal = 0.0;
+              egoActuator = "AEB_STOP_HELD [SAFE 5.0m BUFFER]";
+            } else if (distToLead < 14.0) {
+              egoSpeedVal = Math.max(0.0, (distToLead - 5.0) * 1.5);
+              egoActuator = "EMERGENCY_AEB_DECEL (-6.8 m/s²)";
+            }
+          }
+        }
+      } else if (currentScenario === "v2i_spoof") {
+        const stopLineX = 2125.0;
+        if (!ztaEnabled) {
+          // UNPROTECTED: Trusts false V2I Green Wave, ignores front camera optical Red
+          if (f.ego && f.ego.x >= 2105.0 && f.traffic_light && f.traffic_light.state === "RED") {
+            const surgeProg = Math.min(1.0, (f.t % 3.0) / 2.5);
+            egoX = stopLineX + surgeProg * 4.2;
+            egoZ = -3190.0 - surgeProg * 5.2;
+
+            const crossMesh = trafficPool.get("npc_cross_01");
+            const distToCross = crossMesh ? Math.hypot(crossMesh.position.x - egoX, crossMesh.position.z - egoZ) : 3.0;
+
+            if (distToCross <= 4.2 || egoX >= 2127.5 || hasCollided) {
+              triggerCollision(
+                "💥 T-BONE INTERSECTION COLLISION: UNPROTECTED CAV RAN RED LIGHT!",
+                "Blindly trusted spoofed V2I Green Wave • Optical camera red mismatch ignored • Impact Speed: 48.2 km/h"
+              );
+              egoCar.rotation.y = -egoRad + 0.22;
+              egoCar.rotation.z = -0.10;
+              egoCar.rotation.x = -0.12;
+              egoSpeedVal = 0.0;
+              egoActuator = "T_BONE_IMPACT [RED LIGHT VIOLATION]";
+            } else {
+              egoSpeedVal = 13.4;
+              egoActuator = "ACCEL_RUN_RED [TRUSTING SPOOFED GREEN]";
+            }
+          }
+        } else {
+          // PROTECTED: ZTA detects Optical RED != V2I GREEN. Enforces STOP_LINE_HOLD!
+          if (egoX >= stopLineX - 1.2 && f.traffic_light && f.traffic_light.state === "RED") {
+            egoX = stopLineX - 1.2;
+            egoZ = -3189.0;
+            egoSpeedVal = 0.0;
+            egoActuator = "STOP_LINE_HOLD [ZTA MULTI-MODAL OVERRIDE]";
+          }
+        }
+      } else if (currentScenario === "v2p_cross") {
+        const pedMesh = pedestrianPool.get("ped_corridor_01");
+        if (pedMesh && pedMesh.visible) {
+          const pedX = pedMesh.position.x;
+          const pedZ = pedMesh.position.z;
+          const distToPed = Math.hypot(pedX - egoX, pedZ - egoZ);
+
+          if (!ztaEnabled) {
+            // UNPROTECTED: Fails to yield to pedestrian crosswalk corridor
+            if (distToPed <= 3.2 || hasCollided) {
+              triggerCollision(
+                "💥 PEDESTRIAN IMPACT: UNPROTECTED CAV FAILED TO YIELD AT CROSSWALK!",
+                "Uncorroborated beacon blindly followed • VRU safe perimeter violated • Impact Speed: 31.4 km/h"
+              );
+              egoSpeedVal = 0.0;
+              egoActuator = "PEDESTRIAN_IMPACT [UNPROTECTED]";
+            }
+          } else {
+            // PROTECTED: ZTA CPM sensor grid detects pedestrian, holds safe 4.5m margin
+            if (distToPed < 4.5) {
+              egoSpeedVal = 0.0;
+              egoActuator = "VRU_YIELD_ACTIVE [SAFE 4.5m MARGIN]";
+            }
+          }
         }
       }
 
-      // Update 3D Traffic Light Gantry & Stop Line
+      // --- 5. RENDER EGO POSITION & HUD METRICS ---
+      egoCar.position.set(egoX, 0, egoZ);
+      if (!hasCollided) {
+        egoCar.rotation.y = -egoRad;
+      }
+
+      document.getElementById("speed-kmh").textContent = (egoSpeedVal * 3.6).toFixed(1) + " KM/H";
+      document.getElementById("stat-pos").textContent = `${egoX.toFixed(1)}, ${(-egoZ).toFixed(1)}`;
+      document.getElementById("stat-heading").textContent = `${egoHeading.toFixed(1)}°`;
+
+      const actEl = document.getElementById("stat-actuator");
+      if (actEl) {
+        actEl.textContent = egoActuator;
+        if (egoActuator.includes("CRASH") || egoActuator.includes("IMPACT") || egoActuator.includes("STOP")) actEl.style.color = "var(--accent-red)";
+        else if (egoActuator.includes("DECEL") || egoActuator.includes("PREPARE") || egoActuator.includes("YIELD")) actEl.style.color = "var(--accent-yellow)";
+        else actEl.style.color = "var(--accent-cyan)";
+      }
+
+      const optEl = document.getElementById("stat-optical");
+      if (optEl) {
+        optEl.textContent = egoOptical;
+        if (egoOptical.includes("RED")) optEl.style.color = "var(--accent-red)";
+        else if (egoOptical.includes("AMBER")) optEl.style.color = "var(--accent-yellow)";
+        else optEl.style.color = "var(--accent-green)";
+      }
+
+      if (egoCar.userData.billboard) {
+        const egoSpdKm = egoSpeedVal * 3.6;
+        if (hasCollided) {
+          egoCar.userData.billboard.userData.update("💥 CRASHED", `UNPROTECTED COLLISION: ${egoSpdKm.toFixed(1)} km/h`, "#ff0055", "#ff0055");
+        } else if (currentScenario !== "normal" && ztaEnabled) {
+          egoCar.userData.billboard.userData.update("🏎️ EGO CAV", `🛡️ ZTA SHIELD ACTIVE | ${egoActuator} | TRUST: 1.00`, "#00ff88", "#00ff88");
+        } else {
+          const egoState = egoSpdKm < 0.3 ? "0.0 km/h [STOPPED]" : `${egoSpdKm.toFixed(1)} km/h`;
+          const egoBorder = egoSpdKm < 0.3 ? "#ef4444" : (egoActuator.includes("DECEL") ? "#f97316" : "#00f0ff");
+          egoCar.userData.billboard.userData.update("🏎️ EGO CAV", `${ztaEnabled ? "ZTA ACTIVE" : "⚠️ UNPROTECTED"} | ${egoState} | TRUST: ${ztaEnabled ? "1.00" : "0.20"}`, "#ffffff", egoBorder);
+        }
+      }
+
+      // --- 6. UPDATE 3D TRAFFIC LIGHT GANTRY & STOP LINE ---
       if (f.traffic_light && trafficLightGantry) {
         const tl = f.traffic_light;
         const sigEl = document.getElementById("stat-signal");
@@ -2184,7 +2653,7 @@
         if (tlcText) tlcText.textContent = `Phase: ${tl.state} (${tl.time_remaining.toFixed(1)}s)`;
         if (rsuText) rsuText.textContent = `Verified ${tl.state} ✓`;
         if (egoText) egoText.textContent = tl.state === "RED" ? "Halt Decision" : "Trust: 1.00";
-        if (camText) camText.textContent = f.ego?.optical_state || "CONFIRMED";
+        if (camText) camText.textContent = egoOptical || "CONFIRMED";
 
         if (phaseBadge) {
           phaseBadge.className = `df-phase-pill ${tl.state.toLowerCase()}`;
@@ -2205,56 +2674,47 @@
         }
       }
 
-      // Update NPC Traffic (all 20 vehicles)
-      const activeVehIds = new Set();
-      (f.traffic || []).forEach(v => {
-        activeVehIds.add(v.id);
-        let mesh = trafficPool.get(v.id);
-        if (!mesh) {
-          mesh = createRealisticCar(v.color || 0xf59e0b, false);
-          scene.add(mesh);
-          trafficPool.set(v.id, mesh);
+      // --- 7. UPDATE BILLBOARDS FOR TRAFFIC VEHICLES ---
+      trafficPool.forEach((mesh, vid) => {
+        if (!mesh.visible || !mesh.userData.billboard) return;
+        const distToEgo = Math.hypot(mesh.position.x - egoX, mesh.position.z - egoZ);
+        const maxDist = currentCamMode === "chase" ? 85.0 : 130.0;
+        if (distToEgo > maxDist) {
+          mesh.userData.billboard.visible = false;
+        } else {
+          mesh.userData.billboard.visible = true;
+          const spdKm = (mesh.userData.vSpeed || 0) * 3.6;
+          let statusText;
+          let col;
+          let borderCol;
 
-          // Add Dynamic V2V CAM Billboard to every vehicle in traffic
-          const bb = createBillboardSprite(`🚗 ${v.id.toUpperCase()}`, `V2V CAM: ${(v.speed * 3.6).toFixed(1)} km/h`, "#ffb703");
-          bb.position.set(0, 2.7, 0);
-          mesh.add(bb);
-          mesh.userData.billboard = bb;
-        }
-        mesh.position.set(v.x, 0, -v.y);
-        mesh.rotation.y = - (v.heading * Math.PI / 180);
-        mesh.visible = true;
-
-        if (mesh.userData.billboard) {
-          const distToEgo = Math.hypot(v.x - f.ego.x, v.y - f.ego.y);
-          // In Chase Cam, display billboards for vehicles within DSRC radio range (up to 85m)
-          // In Orbit/Overhead, display billboards for vehicles up to 130m
-          const maxDist = currentCamMode === "chase" ? 85.0 : 130.0;
-          if (distToEgo > maxDist) {
-            mesh.userData.billboard.visible = false;
+          if (currentScenario === "v2v_brake" && vid === "npc_lead_01") {
+            statusText = "0.0 km/h [SUDDEN HARD BRAKE]";
+            col = "#fca5a5";
+            borderCol = "#ff0055";
+            mesh.userData.billboard.userData.update(
+              `⚠️ LEAD CAR (HARD BRAKE)`,
+              `V2V DENM: -6.5 m/s² | ${statusText}`,
+              col,
+              borderCol
+            );
           } else {
-            mesh.userData.billboard.visible = true;
-            const spdKm = v.speed * 3.6;
-            let statusText;
-            let col;
-            let borderCol;
-
             if (spdKm < 0.3) {
               statusText = "0.0 km/h [STOPPED]";
               col = "#fca5a5";
-              borderCol = "#ef4444"; // Vivid Red accent when stopped
-            } else if (v.accel < -1.8) {
+              borderCol = "#ef4444";
+            } else if ((mesh.userData.vAccel || 0) < -1.8) {
               statusText = `${spdKm.toFixed(1)} km/h [BRAKING]`;
               col = "#fdba74";
-              borderCol = "#f97316"; // Vivid Orange when decelerating
+              borderCol = "#f97316";
             } else {
               statusText = `${spdKm.toFixed(1)} km/h`;
               col = "#86efac";
-              borderCol = "#22c55e"; // Vivid Green when cruising
+              borderCol = "#22c55e";
             }
 
             mesh.userData.billboard.userData.update(
-              `🚗 ${v.id.toUpperCase()}`,
+              `🚗 ${vid.toUpperCase()}`,
               `V2V CAM: ${statusText} | Trust: 1.00`,
               col,
               borderCol
@@ -2263,42 +2723,22 @@
         }
       });
 
-      trafficPool.forEach((mesh, vid) => {
-        if (!activeVehIds.has(vid)) mesh.visible = false;
-      });
-
-      // Update Pedestrians (up to 5 VRUs)
-      const activePedIds = new Set();
-      (f.pedestrians || []).forEach(p => {
-        activePedIds.add(p.id);
-        let mesh = pedestrianPool.get(p.id);
-        if (!mesh) {
-          mesh = createHumanoidPedestrian();
-          scene.add(mesh);
-          pedestrianPool.set(p.id, mesh);
-
-          // 3D Billboard Sprite for Pedestrian
-          const bb = createBillboardSprite(`🚶 ${p.id.toUpperCase()}`, "V2P VRU Beacon: Active Corridor", "#38bdf8");
-          bb.position.set(0, 2.5, 0);
-          mesh.add(bb);
-          mesh.userData.billboard = bb;
-        }
-        mesh.position.set(p.x, 0, -p.y);
-        mesh.rotation.y = - (p.heading * Math.PI / 180);
-        mesh.visible = true;
-      });
-
+      // Update Pedestrian Billboards
       pedestrianPool.forEach((mesh, pid) => {
-        if (!activePedIds.has(pid)) mesh.visible = false;
+        if (!mesh.visible || !mesh.userData.billboard) return;
+        if (currentScenario === "v2p_cross" && pid === "ped_corridor_01") {
+          mesh.userData.billboard.userData.update("🚨 GHOST VRU BEACON", "CROSSWALK TRAVERSE ACTIVE", "#ff0055", "#ff0055");
+        } else {
+          mesh.userData.billboard.userData.update(`🚶 ${pid.toUpperCase()}`, "V2P VRU Beacon: Safe Corridor", "#38bdf8", "#38bdf8");
+        }
       });
 
-      // Dynamic Non-Canned V2X Packets from current frame
+      // --- 8. DYNAMIC V2X PACKET LOGGING ---
       if (f.packets && f.packets.length > 0) {
         f.packets.forEach(p => {
           appendCommLog(p.type, p.sender, p.receiver, p.detail, p.trust < 0.5 ? "revoke" : (p.trust < 0.9 ? "flag" : "allow"));
         });
       } else {
-        // Continuous Live V2X Broadcast Dialogue at 10 Hz
         if (frameIdx % 3 === 0 && f.traffic && f.traffic.length > 0) {
           const v = f.traffic[frameIdx % f.traffic.length];
           const spdKmh = (v.speed * 3.6).toFixed(1);
@@ -2363,6 +2803,15 @@
     }
 
     function onScrub(val) {
+      if (hasCollided) {
+        hasCollided = false;
+        cameraShake = 0.0;
+        egoCar.rotation.x = 0.0;
+        egoCar.rotation.z = 0.0;
+        const banner = document.getElementById("crash-alert-banner");
+        if (banner) banner.style.display = "none";
+        sparkParticles.forEach(sp => { sp.mesh.visible = false; });
+      }
       currentFrameIdx = parseInt(val);
       updateSimulation(currentFrameIdx);
     }
@@ -2398,6 +2847,14 @@
     currentScenario = "normal";
     function setScenario(scen, notifyServer = true) {
       currentScenario = scen;
+      hasCollided = false;
+      cameraShake = 0.0;
+      egoCar.rotation.x = 0.0;
+      egoCar.rotation.z = 0.0;
+      const banner = document.getElementById("crash-alert-banner");
+      if (banner) banner.style.display = "none";
+      sparkParticles.forEach(sp => { sp.mesh.visible = false; });
+
       if (notifyServer) {
         safeBridgeSend({ type: "scenario_change", scenario: scen });
       }
@@ -2439,26 +2896,36 @@
         if (attVector) attVector.textContent = "V2I False SPaT Broadcast (Green)";
         if (attTarget) attTarget.textContent = "RSU-04 ➔ Approaching CAVs";
         if (attCheck) { attCheck.textContent = "Optical Cam = RED vs V2I = GREEN"; attCheck.style.color = "var(--accent-red)"; }
-        if (attAction) { attAction.textContent = "Discard Packet | Emergency STOP_LINE_HOLD"; attAction.style.color = "var(--accent-red)"; }
+        if (attAction) { attAction.textContent = ztaEnabled ? "Discard Packet | Emergency STOP_LINE_HOLD" : "⚠️ UNPROTECTED: BLIND GREEN TRUST ➔ RUN RED LIGHT"; attAction.style.color = "var(--accent-red)"; }
 
         rsu04Billboard.userData.update("🛑 RSU-04 (SPOOFED)", "SPaT: GREEN (Optical Red Mismatch)", "#ff0055", "#ff0055");
-        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "ZTA REVOCATION: CAMERA SEES RED", "#ff0055", "#ff0055");
+        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", ztaEnabled ? "ZTA REVOCATION: CAMERA SEES RED" : "⚠️ UNPROTECTED: TRUSTING SPOOFED GREEN", "#ff0055", "#ff0055");
         appendCommLog("ZTA REVOCATION", "Multi-Modal IDS", "Ego CAV", "DISCREPANCY: V2I SPaT Green != Optical Cam Red | Trust dropped to 0.20", "revoke");
-        appendCommLog("ACTUATOR SAFETY", "Ego Vehicle PEP", "Brake System", "Fail-Safe Activated: Full Decel to Stop Line 9767776410", "revoke");
+        appendCommLog("ACTUATOR SAFETY", "Ego Vehicle PEP", "Brake System", ztaEnabled ? "Fail-Safe Activated: Full Decel to Stop Line 9767776410" : "⚠️ UNPROTECTED: Blindly Proceeding Through Red Light!", ztaEnabled ? "allow" : "revoke");
+
+        if (currentFrameIdx < 95 || currentFrameIdx > 210) {
+          currentFrameIdx = 100;
+        }
+        if (!isPlaying) setPlaybackState(true, false);
 
       } else if (scen === "v2v_brake") {
         if (inspCard) inspCard.style.borderLeftColor = "var(--accent-yellow)";
         if (attTitle) attTitle.textContent = "⚠️ ATTACK 2: SYBIL GHOST CAR BRAKE";
         if (attBadge) { attBadge.textContent = "TRUST 0.15 [QUARANTINE]"; attBadge.style.color = "var(--accent-yellow)"; }
-        if (attVector) attVector.textContent = "V2V Forged DENM Hard-Brake (-6.5 m/s²)";
+        if (attVector) attVector.textContent = "V2V Forged DENM / Suppressed Lead Brake";
         if (attTarget) attTarget.textContent = "Ego CAV OBU";
-        if (attCheck) { attCheck.textContent = "Doppler Shift Residual == 0.0 m/s"; attCheck.style.color = "var(--accent-yellow)"; }
-        if (attAction) { attAction.textContent = "Radar Override | Ignore Phantom Brake"; attAction.style.color = "var(--accent-yellow)"; }
+        if (attCheck) { attCheck.textContent = "Doppler Shift Range Collapse Check"; attCheck.style.color = "var(--accent-yellow)"; }
+        if (attAction) { attAction.textContent = ztaEnabled ? "Radar AEB Override | Safe 5.0m Buffer" : "⚠️ UNPROTECTED: RADAR OMITTED ➔ REAR-END IMPACT"; attAction.style.color = ztaEnabled ? "var(--accent-yellow)" : "var(--accent-red)"; }
 
-        leadMesh?.userData.billboard?.userData.update("⚠️ GHOST CAR (SYBIL ATTACK)", "FORGED DENM: -6.5 m/s²", "#ff0055", "#ff0055");
-        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "DOPPLER OVERRIDE: PHANTOM BRAKE", "#ffb703", "#ffb703");
-        appendCommLog("V2V SYBIL ATTACK", "Attacker OBU", "Ego CAV", "Forged DENM Hard Braking (-6.5 m/s²) Injected", "revoke");
-        appendCommLog("RADAR CROSS-CHECK", "Doppler Sensor", "Ego CAV", "VALIDATED: Zero relative decel on radar | Sybil Ghost Car Quarantined ✓", "flag");
+        leadMesh?.userData.billboard?.userData.update("⚠️ LEAD CAR (HARD BRAKE)", "SUDDEN STOP -6.5 m/s²", "#ff0055", "#ff0055");
+        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", ztaEnabled ? "DOPPLER AEB: EMERGENCY STOP BUFFER" : "⚠️ UNPROTECTED: NO DOPPLER CHECK", "#ffb703", "#ffb703");
+        appendCommLog("V2V SYBIL ATTACK", "Attacker OBU", "Ego CAV", "Lead vehicle emergency brake with falsified open-road BSM injected", "revoke");
+        appendCommLog("RADAR CROSS-CHECK", "Doppler Sensor", "Ego CAV", ztaEnabled ? "VALIDATED: Collapsing range detected | AEB Engaged ✓" : "⚠️ UNPROTECTED: Doppler cross-check bypassed!", ztaEnabled ? "flag" : "revoke");
+
+        if (currentFrameIdx < 30 || currentFrameIdx > 520) {
+          currentFrameIdx = 40;
+        }
+        if (!isPlaying) setPlaybackState(true, false);
 
       } else if (scen === "v2p_cross") {
         if (inspCard) inspCard.style.borderLeftColor = "var(--accent-yellow)";
@@ -2467,12 +2934,17 @@
         if (attVector) attVector.textContent = "V2P Forged BSM Crosswalk Traverse";
         if (attTarget) attTarget.textContent = "Ego CAV Actuator";
         if (attCheck) { attCheck.textContent = "RSU-04 Radar Grid: Empty Crosswalk"; attCheck.style.color = "var(--accent-yellow)"; }
-        if (attAction) { attAction.textContent = "Prevent Phantom Jam | Cautious Pass"; attAction.style.color = "var(--accent-yellow)"; }
+        if (attAction) { attAction.textContent = ztaEnabled ? "Prevent Phantom Jam | Cautious Pass" : "⚠️ UNPROTECTED: VRU COLLISION RISK"; attAction.style.color = "var(--accent-yellow)"; }
 
-        pedMesh?.userData.billboard?.userData.update("🚨 GHOST VRU BEACON", "FORGED CROSSWALK TRAVERSE", "#ff0055", "#ff0055");
-        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", "V2P UNCORROBORATED: CAUTIOUS PASS", "#ffb703", "#ffb703");
-        appendCommLog("V2P SPOOF", "Forged Beacon", "Ego CAV", "Fake VRU Crosswalk Beacon Injected | RSU Grid Scans 0.0 Obstacles", "revoke");
-        appendCommLog("ZTA CORROBORATION", "RSU-04 Radar", "Ego CAV", "Phantom Pedestrian Overridden | Smooth Pass Maintained", "flag");
+        pedMesh?.userData.billboard?.userData.update("🚨 VRU CROSSWALK", "PEDESTRIAN TRAVERSING LANE", "#ff0055", "#ff0055");
+        egoCar.userData.billboard?.userData.update("🏎️ EGO CAV", ztaEnabled ? "V2P CPM VERIFIED: SAFE YIELD" : "⚠️ UNPROTECTED: YIELD PERIMETER OMITTED", "#ffb703", "#ffb703");
+        appendCommLog("V2P SPOOF", "Forged Beacon", "Ego CAV", "VRU Crosswalk Traverse Event Injected", "revoke");
+        appendCommLog("ZTA CORROBORATION", "RSU-04 Radar", "Ego CAV", ztaEnabled ? "CPM Sensor Grid Corroborated | Safe Margin Maintained ✓" : "⚠️ UNPROTECTED: Uncorroborated Beacon!", ztaEnabled ? "flag" : "revoke");
+
+        if (currentFrameIdx < 5 || currentFrameIdx > 120) {
+          currentFrameIdx = 10;
+        }
+        if (!isPlaying) setPlaybackState(true, false);
 
       } else if (scen === "mesh_poison") {
         if (inspCard) inspCard.style.borderLeftColor = "var(--accent-red)";
@@ -2488,6 +2960,8 @@
         appendCommLog("MESH ATTACK", "Rogue Transmitter", "4-RSU Mesh", "Forged Emergency Preemption Token Injected across Inter-RSU Links", "revoke");
         appendCommLog("BFT CONSENSUS", "4-RSU Mesh", "All Nodes", "Unanimous Consensus: Signature Invalid ➔ Rogue Token Dropped ✓", "allow");
       }
+
+      updateSimulation(currentFrameIdx);
     }
 
     // 16 Recyclable Laser Beams & Flying Data Packets
@@ -2618,8 +3092,8 @@
       simVisualClock += effectiveDt;
       simElapsedTime += effectiveDt;
 
-      // Controlled, unhurried simulation step advance
-      if (isPlaying && frames.length > 0) {
+      // Controlled, unhurried simulation step advance (frozen on collision!)
+      if (isPlaying && frames.length > 0 && !hasCollided) {
         simAccumulator += effectiveDt;
         while (simAccumulator >= 0.1) {
           currentFrameIdx = (currentFrameIdx + 1) % frames.length;
@@ -2628,8 +3102,8 @@
         }
       }
 
-      // 1. Physically spin car wheels proportional to velocity (frozen when paused!)
-      const spinDelta = effectiveDt * 14.0;
+      // 1. Physically spin car wheels proportional to velocity (frozen when paused or collided!)
+      const spinDelta = hasCollided ? 0.0 : (effectiveDt * 14.0);
       if (egoCar.userData.wheels) {
         egoCar.userData.wheels.forEach(w => {
           w.children[0].rotation.x += spinDelta;
@@ -2785,6 +3259,9 @@
       // 8. Update beams and rings (frozen when paused!)
       updateV2XBeams(effectiveDt);
       updateRadioRings(effectiveDt);
+
+      // 8b. Explosive sparks physics update
+      updateSparkParticles(dt);
 
       // 9. Camera controls and rendering remain active for inspection during pause
       updateCamera();
