@@ -3,10 +3,12 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.bak
+*.pre_*_backup
 
 # Environment & IDE
 .vscode/
 .idea/
+.agents/
 *.swp
 *.swo
 *~
