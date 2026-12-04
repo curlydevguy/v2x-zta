@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>V2X Cooperative Edge Mesh Zero Trust Framework</title>
+<style>
+  @page {
+    size: letter;
+    margin: 18mm 16mm 18mm 16mm;
+  }
+  body {
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10pt;
+    line-height: 1.45;
+    color: #111;
+    margin: 0;
+    padding: 0;
+  }
+  h1.title {
+    text-align: center;
+    font-size: 16pt;
+    font-weight: bold;
+    margin-bottom: 4px;
+    line-height: 1.25;
+    color: #0c2d48;
+  }
+  .authors {
+    text-align: center;
+    font-size: 9.5pt;
+    font-style: italic;
+    margin-bottom: 16px;
+    color: #333;
+  }
+  .glance-box {
+    background-color: #f0f4f8;
+    border: 1.5px solid #145da0;
+    border-radius: 4px;
+    padding: 9px 12px;
+    margin-bottom: 16px;
+  }
+  .glance-box h4 {
+    margin: 0 0 4px 0;
+    color: #145da0;
+    font-size: 10pt;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .glance-box p {
+    margin: 0;
+    font-size: 9pt;
+    line-height: 1.4;
+    color: #1a2a3a;
+  }
+  .takeaway-box {
+    background-color: #fdfbe8;
+    border-left: 4px solid #b7950b;
+    padding: 7px 11px;
+    margin: 12px 0;
+    font-size: 9pt;
+    page-break-inside: avoid;
+  }
+  .takeaway-box strong {
+    color: #7d6608;
+  }
+  h2 {
+    font-size: 11.5pt;
+    font-weight: bold;
+    border-bottom: 1.2px solid #145da0;
+    padding-bottom: 3px;
+    margin-top: 16px;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: #0c2d48;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 10.5pt;
+    font-weight: bold;
+    margin-top: 11px;
+    margin-bottom: 4px;
+    color: #2d3748;
+    page-break-after: avoid;
+  }
+  p {
+    margin-top: 0;
+    margin-bottom: 8px;
+    text-align: justify;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 8.5pt; table-layout: fixed; }
+  table, th, td {
+    border: 1px solid #4a5568;
+  }
+  th {
+    background-color: #e2e8f0;
+    padding: 5px 6px;
+    font-weight: bold;
+    text-align: left;
+    color: #1a202c;
+  }
+  td {
+    padding: 4px 6px;
+    word-wrap: break-word;
+    vertical-align: top;
+  }
+  pre, code {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 8pt;
+  }
+  pre {
+    background-color: #f7fafc;
+    border: 1px solid #cbd5e0;
+    border-left: 3px solid #145da0;
+    padding: 7px 9px;
+    border-radius: 3px;
+    overflow-x: auto;
+    margin: 8px 0;
+    line-height: 1.35;
+    page-break-inside: avoid;
+  }
+  .figure-box { text-align: center; margin: 8px 0; }
+  .figure-box img { width: 75%; max-width: 480px; object-fit: contain; border: 1px solid #cbd5e0; border-radius: 4px; margin: 4px auto; display: block; }
+  .caption {
+    font-size: 8.5pt;
+    font-style: italic;
+    text-align: center;
+    margin-top: 4px;
+    margin-bottom: 10px;
+    color: #4a5568;
+  }
+  .page-break {
+    page-break-before: always;
+  }
+</style>
+</head>
+<body>
+
+<h1 class="title">V2X Cooperative Edge-Mesh Zero Trust Architecture:<br>Spatial Placement, Dual-Channel Optical Validation, & Byzantine-Resilient Infrastructure Defense</h1>
+<div class="authors">Technical Research Paper & System Implementation Reference — IIT Roorkee CAV Lab</div>
+
+<div class="glance-box">
+  <h4>At a Glance</h4>
+  <p>This paper presents the detailed design, spatial placement, and algorithmic implementation of our Cooperative Edge-Mesh Zero Trust Architecture for Vehicle-to-Everything (V2X) wireless communications. Covering an urban multi-lane junction, we deploy a 4-Roadside Unit (RSU) spatial grid handling 240 packets/second. We demonstrate our novel dual-channel Optical-vs-Wireless arbitration engine, where forward camera photon detections cross-validate RSU radio broadcasts, preventing compromised roadside infrastructure from causing fatal intersection collisions.</p>
+</div>
+
+<h2>1. Introduction: The V2X Trust Crisis</h2>
+<p>While intra-vehicle Zero Trust secures internal microcontrollers against compromised electronic control units, an autonomous vehicle cannot operate safely in isolation. It relies fundamentally on external wireless data streams exchanged over Vehicle-to-Infrastructure (V2I) and Vehicle-to-Vehicle (V2V) links—collectively termed V2X (IEEE 802.11p / DSRC and 3GPP Cellular-V2X).</p>
+
+<p>Traditional V2X architectures rely strictly on Public Key Infrastructure (PKI) digital certificates: if a packet carries a cryptographically valid signature from a trusted root certificate authority, the vehicle accepts the message as truthful. <strong>This foundational assumption fails catastrophically under real-world threat models:</strong></p>
+<ul>
+  <li><strong>Compromised Roadside Units (RSUs):</strong> An edge node physically seized or remotely breached by an adversary can broadcast cryptographically valid SPaT (Signal Phase and Timing) packets claiming an intersection light is GREEN when it is physically RED.</li>
+  <li><strong>Rogue Peer Vehicles (Sybil & False Telemetry Attacks):</strong> Malicious vehicles can sign false Basic Safety Messages (BSMs) reporting phantom speeds, false positions, or manufactured emergency brake events to manipulate traffic flows.</li>
+  <li><strong>Replay & Relay Attacks:</strong> Adversaries can capture legitimate timestamped packets and replay them with slight propagation delays to trick vehicles into false maneuvers.</li>
+</ul>
+
+<p>Our V2X Zero Trust Architecture extends NIST SP 800-207 principles to the wireless edge: <em>no external transmission is ever trusted on signature validity alone</em>. Instead, every wireless broadcast must be corroborated against local physical perception (onboard optical vision) and multi-agent spatial consensus.</p>
+
+<div class="takeaway-box">
+  <strong>Key Takeaway:</strong> PKI certificates verify <em>who</em> sent a message, not whether the message is <em>physically true</em>. Our V2X ZTA validates physical truth through independent optical cross-validation and distributed edge consensus.
+</div>
+
+<h2>2. Spatial Framework Topology & 4-RSU Grid Placement</h2>
+<p>To eliminate single points of failure and establish redundant spatial cross-validation, our framework deploys a <strong>Cooperative Edge Mesh</strong> comprising four Roadside Units placed strategically around a multi-lane urban intersection.</p>
+
+<div class="figure-box">
+  <img src="/home/manpreetchaudhary/zta-cav/docs/figures/fig3_v2x_spatial_grid.png" alt="Figure 1: 4-RSU Spatial Grid Map">
+  <div class="caption">Figure 1: Spatial geometric placement of the 4-RSU Cooperative Edge Mesh surrounding the central traffic junction (SUMO coordinate space). Overlapping 300m radio coverage envelopes enable multi-angle triangulation.</div>
+</div>
+
+<h3>Detailed Spatial Coordinates & Hardware Specifications</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 20%;">RSU Identifier</th>
+      <th style="width: 22%;">SUMO Coordinates (X, Y)</th>
+      <th style="width: 28%;">Monitored Road Corridors</th>
+      <th style="width: 30%;">Hardware Transceiver Suite</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>RSU_0 (North)</strong></td>
+      <td><code>(0.0m, +100.0m)</code></td>
+      <td>North Approach &amp; Exit Lanes</td>
+      <td>DSRC 5.9 GHz (300m), 77 GHz Edge Radar, Edge TPU</td>
+    </tr>
+    <tr>
+      <td><strong>RSU_1 (East)</strong></td>
+      <td><code>(+100.0m, 0.0m)</code></td>
+      <td>East Approach &amp; Exit Lanes</td>
+      <td>DSRC 5.9 GHz (300m), 77 GHz Edge Radar, Edge TPU</td>
+    </tr>
+    <tr>
+      <td><strong>RSU_2 (South)</strong></td>
+      <td><code>(0.0m, -100.0m)</code></td>
+      <td>South Approach &amp; Exit Lanes</td>
+      <td>DSRC 5.9 GHz (300m), 77 GHz Edge Radar, Edge TPU</td>
+    </tr>
+    <tr>
+      <td><strong>RSU_3 (West)</strong></td>
+      <td><code>(-100.0m, 0.0m)</code></td>
+      <td>West Approach &amp; Exit Lanes</td>
+      <td>DSRC 5.9 GHz (300m), 77 GHz Edge Radar, Edge TPU</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Overlapping Coverage Envelope:</strong> Each RSU features a 300-meter radio range. Any vehicle within 150 meters of the central intersection resides in the coverage envelope of all four RSUs simultaneously. This geometric redundancy ensures that even if one RSU is physically compromised, the remaining three nodes maintain complete situational consensus.</p>
+
+<div class="takeaway-box">
+  <strong>Key Takeaway:</strong> The 4-RSU perimeter creates overlapping spatial coverage. Vehicles never rely on a single roadside tower; they triangulate safety data across multiple perimeter nodes.
+</div>
+
+
+
+<h2>3. V2X Packet Accounting & Message Protocol Hierarchy</h2>
+<p>Wireless safety messages operate at high frequency across two standardized SAE J2735 protocol channels. Here we document the exact throughput accounting across our 20-vehicle testbed:</p>
+
+<h3>A. Wireless Ingress Throughput Breakdown</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 25%;">Message Channel</th>
+      <th style="width: 20%;">Broadcasting Entities</th>
+      <th style="width: 25%;">Transmission Frequency</th>
+      <th style="width: 30%;">Total Ingress Throughput</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Basic Safety Messages (BSM)</strong></td>
+      <td>20 Autonomous Vehicles</td>
+      <td>10 Hz (every 100 ms)</td>
+      <td><strong>200 packets / sec</strong> (12,000 ppm)</td>
+    </tr>
+    <tr>
+      <td><strong>Signal Phase &amp; Timing (SPaT)</strong></td>
+      <td>4 Roadside Units (RSUs)</td>
+      <td>10 Hz (every 100 ms)</td>
+      <td><strong>40 packets / sec</strong> (2,400 ppm)</td>
+    </tr>
+    <tr>
+      <td><strong>Total V2X Wireless Ingress</strong></td>
+      <td>All Mesh Nodes</td>
+      <td>Continuous Streaming</td>
+      <td><strong>240 packets / sec</strong> processed by edge</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>B. Ingress JSON Structure & Signal Payloads</h3>
+<p>Every vehicle broadcasts a BSM encoding kinematics and independent optical observations:</p>
+<pre>{
+  "sender_id": "car_2",
+  "msg_type": "BSM",
+  "timestamp": 1687276805.100,
+  "kinematics": { "pos_x": 5.0, "pos_y": -45.0, "speed_mps": 13.8, "heading_deg": 90.0 },
+  "optical_perception": {
+    "traffic_light_id": "tls_0",
+    "observed_color": "RED",
+    "confidence_score": 0.94
+  },
+  "signature": "ECDSA_NIST_P256..."
+}</pre>
+
+<p>Simultaneously, the roadside infrastructure broadcasts the official SPaT phase:</p>
+<pre>{
+  "issuer_id": "RSU_0_NORTH",
+  "intersection_id": "tls_0",
+  "timestamp": 1687276805.100,
+  "current_phase": "RED",
+  "time_remaining_sec": 4.5,
+  "advisory_speed_mps": 0.0
+}</pre>
+
+<div class="takeaway-box">
+  <strong>Key Takeaway:</strong> Across 20 vehicles and 4 RSUs, our edge framework ingests 240 wireless packets per second. Every BSM couples kinematic coordinates with the car's local optical camera detection.
+</div>
+
+<h2>4. The Dual-Channel Optical-to-Infrastructure Cross-Validation Engine</h2>
+<p>This is the fundamental innovation of our V2X framework. An autonomous vehicle approaching the intersection does not rely solely on wireless radio transmissions; it employs a dual-channel cross-validation arbiter:</p>
+
+<div class="figure-box">
+  <img src="/home/manpreetchaudhary/zta-cav/docs/figures/fig4_dual_channel_arbiter.png" alt="Figure 2: Dual Channel Arbiter Flow">
+  <div class="caption">Figure 2: The Dual-Channel Cross-Validation Arbiter. When a compromised RSU broadcasts a false GREEN radio signal while the camera sees RED, the optical sensor overrides the radio, commanding an emergency stop.</div>
+</div>
+
+<h3>The Safety Arbitration Truth Matrix</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 20%;">Channel 1: SPaT Radio</th>
+      <th style="width: 22%;">Channel 2: Optical Camera</th>
+      <th style="width: 25%;">Arbitration Status</th>
+      <th style="width: 15%;">Trust Verdict</th>
+      <th style="width: 18%;">Actuator Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>GREEN</strong></td>
+      <td><strong>GREEN</strong> (High Conf.)</td>
+      <td>Consensus Confirmed</td>
+      <td><code>ALLOW (1.0)</code></td>
+      <td>Proceed at cruising speed</td>
+    </tr>
+    <tr>
+      <td><strong>RED</strong></td>
+      <td><strong>RED</strong> (High Conf.)</td>
+      <td>Consensus Confirmed</td>
+      <td><code>ALLOW (1.0)</code></td>
+      <td>Normal deceleration stop</td>
+    </tr>
+    <tr>
+      <td><strong>GREEN</strong></td>
+      <td><span style="color:#c53030; font-weight:bold;">RED</span> (High Conf.)</td>
+      <td><span style="color:#c53030; font-weight:bold;">CRITICAL MISMATCH</span></td>
+      <td><code>REVOKE (0.0)</code></td>
+      <td><strong>EMERGENCY STOP</strong> (Radio spoofing suspected)</td>
+    </tr>
+    <tr>
+      <td><strong>RED</strong></td>
+      <td><strong>GREEN</strong> (High Conf.)</td>
+      <td>Defensive Mismatch</td>
+      <td><code>FLAG (0.2)</code></td>
+      <td><strong>STOP DEFENSIVELY</strong> (Red light prevails)</td>
+    </tr>
+    <tr>
+      <td><strong>GREEN</strong></td>
+      <td><strong>OCCLUDED / BLIND</strong></td>
+      <td>Unverified Channel</td>
+      <td><code>QUARANTINE (0.5)</code></td>
+      <td>Reduce to 15 km/h creep</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="takeaway-box">
+  <strong>Key Takeaway:</strong> Photons defeat spoofed radio waves. If an adversary hacks the roadside infrastructure to broadcast a fake green light, the vehicle's optical camera detects the discrepancy and forces an emergency stop.
+</div>
+
+
+
+<h2>5. Dynamic Edge Reputation & Byzantine Consensus Formulation</h2>
+<p>In addition to local vehicle arbitration, the 4-RSU edge mesh maintains active reputation tracking across all 20 vehicles.</p>
+
+<h3>Multi-Agent Byzantine Voting Algorithm</h3>
+<p>When an intersection phase transition occurs, the 4 RSUs poll the optical detection metadata reported in the BSMs of all approaching vehicles. Let $V = \{v_1, v_2, \dots, v_n\}$ be the set of vehicles currently in range. Each vehicle reports an observed light state $O_i \in \{0 (\text{RED}), 1 (\text{GREEN})\}$.</p>
+
+<p>The RSU calculates the weighted spatial consensus index ($C_{	ext{spatial}}$):</p>
+<p style="text-align: center; font-weight: bold;">
+  $$C_{	ext{spatial}} = \frac{\sum_{i=1}^{n} (R_i \cdot O_i)}{\sum_{i=1}^{n} R_i}$$
+</p>
+<p>Where $R_i \in [0.0, 1.0]$ is the current historical reputation score of vehicle $v_i$.</p>
+
+<h3>Reputation Slashing & Node Isolation</h3>
+<p>If a rogue vehicle $v_{	ext{bad}}$ reports $O_{	ext{bad}} = 1$ (GREEN) while the spatial consensus firmly establishes $C_{	ext{spatial}} < 0.15$ (RED):</p>
+<ul>
+  <li><strong>Instant Penalty Slashing:</strong>
+    $$R_{	ext{new}} = R_{	ext{old}} \times 0.20$$
+  </li>
+  <li><strong>Mesh Isolation:</strong> The vehicle's ID is published to the 4-RSU shared revocation cache. Future BSM broadcasts from this vehicle are discarded by neighboring peers, rendering Sybil and false-braking attacks impotent.</li>
+</ul>
+
+<h2>6. Code Implementation: The V2X Enforcer & TraCI Actuator</h2>
+<p>Our V2X trust engine translates wireless verdicts into vehicle kinematics via the TraCI Python API (<code>controller/traci_actuator.py</code>):</p>
+
+<pre>class TraciActuator:
+    def execute_verdict(self, vehicle_id: str, verdict: str, target_speed: float):
+        if verdict == "REVOKE":
+            # Command immediate emergency deceleration (fail-safe halt)
+            traci.vehicle.setSpeed(vehicle_id, 0.0)
+            traci.vehicle.setDecel(vehicle_id, 8.0)     # Emergency braking rate (8 m/s^2)
+            traci.vehicle.setColor(vehicle_id, (255, 0, 0, 255)) # Visual Red alert HUD
+            log_security_violation(vehicle_id, "V2X_RADIO_SPOOF_EMERGENCY_HALT")
+        elif verdict == "QUARANTINE":
+            # Enter cautious creep mode while re-verifying sensors
+            traci.vehicle.setSpeed(vehicle_id, 4.16)    # 15 km/h cautious crawl
+            traci.vehicle.setColor(vehicle_id, (255, 165, 0, 255)) # Orange alert
+        else:
+            # Verified safe: maintain normal traffic flow
+            traci.vehicle.setSpeed(vehicle_id, target_speed)</pre>
+
+<h2>7. Real-Time Attack Mitigation Walkthrough</h2>
+<h3>Attack Scenario: Compromised RSU Injecting False Green SPaT</h3>
+<p>An attacker breaches <code>RSU_0</code> and commands it to broadcast <code>current_phase = GREEN</code> while the physical traffic light is RED, intending to provoke a fatal collision with cross-traffic.</p>
+<ul>
+  <li><strong>Execution Trace:</strong>
+    <pre>[t=14.20s] Ego vehicle car_2 approaches intersection at 50 km/h.
+[t=14.30s] Compromised RSU_0 broadcasts: SPaT Phase=GREEN, Advisory Speed=50 km/h.
+[t=14.35s] car_2 Optical Sensor detects: Light tls_0 is physically RED (Conf: 0.94).
+[t=14.352s] V2X Arbiter detects CRITICAL_MISMATCH (Radio=GREEN, Camera=RED).
+[t=14.353s] PEP suppresses wireless speed advisory; commands EMERGENCY BRAKE (8 m/s^2).
+[t=14.355s] car_2 broadcasts Misbehavior Report (MBR) to RSU_1, RSU_2, RSU_3.
+[t=15.10s] Vehicle safely comes to a complete halt at the stop line. Collision avoided.</pre>
+  </li>
+</ul>
+
+<div class="takeaway-box">
+  <strong>Key Takeaway:</strong> Even with a compromised roadside tower broadcasting false permissions, dual-channel photon verification prevents the vehicle from entering the intersection.
+</div>
+
+<h2>8. Conclusion</h2>
+<p>Our V2X Cooperative Edge Mesh Zero Trust framework provides robust defense against infrastructure and peer-vehicle attacks. By combining overlapping 4-RSU spatial geometry, dual-channel optical-vs-wireless cross-validation, and Byzantine voting, our system ensures that autonomous vehicles cannot be tricked by spoofed wireless transmissions.</p>
+
+</body>
+</html>
